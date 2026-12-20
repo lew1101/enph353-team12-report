@@ -2,26 +2,23 @@
 
 \subsection{Delayed-Horizon Fusion and Output Predictor}
 
-The localization system combines IMU, LiDAR, and optical-flow measurements to estimate the drone’s motion. A typical solution commonly used for systems that infer state by fusing information from multiple sensors is the Kalman filter. 
-
-However, one problem that we encountered is that LiDAR and optical-flow measurements can reach the filter after the time they describe because of communication and processing delays. This problem is commonly known as \textit{out-of-sequence measurement}~(OOSM).
+The localization system combines IMU, LiDAR, and optical-flow measurements to estimate the drone's motion. A typical solution commonly used for systems that infer state by fusing information from multiple sensors is the Kalman filter. However, one problem that we encountered is that LiDAR and optical-flow measurements can reach the filter after the time they describe because of communication and processing delays. This problem is commonly known as \textit{out-of-sequence measurement}~(OOSM).
 
 Our initial implementation discarded LiDAR or optical-flow measurements whose timestamps were older than the most recently fused measurement. This made optical flow particularly vulnerable to arriving out of order. The downward-facing camera captured images at \SI{30}{\hertz}, and each flow estimate was computed from two consecutive frames and timestamped at their midpoint. The estimate was therefore already about \SI{33}{\milli\second} old when the second frame was captured, with additional latency from feature-tracking processing and ROS message transport. Meanwhile, the \SI{200}{\hertz} IMU provided a new sample every \SI{5}{\milli\second}, so the filter could propagate several times before the optical-flow update arrived. A newer LiDAR reading could also be fused while the flow estimate was still being computed, causing the older flow update to be discarded.
 
-One way to address this problem is to rewind and replay the Kalman filter. The filter restores the state estimate and covariance from before the measurement timestamp, applies the measurement update, and then replays the subsequent measurements in chronological order. A major drawback of this approach is that the amount of reprocessing grows with the measurement delay. Other methods, such as the \textit{state augementation} and \textit{fixed-lag smoothing}, can perform OOSM updates directly, but they considerably increase implementation complexity and computational requirements.
+% One way to address this problem is to rewind and replay the Kalman filter. The filter restores the state estimate and covariance from before the measurement timestamp, applies the measurement update, and then replays the subsequent measurements in chronological order. A major drawback of this approach is that the amount of reprocessing grows with the measurement delay. Other methods, such as the \textit{state augementation} and \textit{fixed-lag smoothing}, can perform OOSM updates directly, but they considerably increase implementation complexity and computational requirements.
 
-Our solution to this problem is inspired by PX4’s \textit{EKF2} state estimator~\cite{px4ekf2}, which uses a two-stage approach. In the first stage, our error-state Kalman filter (ESKF) runs \SI{100}{\milli\second} behind the latest IMU sample. This delay gives LiDAR and optical-flow measurements time to arrive so the filter can fuse them at their measurement timestamps. In the second stage, a separate output predictor uses more recent IMU samples to propagate the estimate forward to the present for the flight controller.
+Rewinding and replaying the filter can incorporate late measurements, but the longer the delay, the more updates the filter has to recompute. Our solution to this problem is inspired by PX4's \textit{EKF2} state estimator~\cite{px4ekf2}, which uses a two-stage approach. In the first stage, our error-state Kalman filter (ESKF) runs \SI{100}{\milli\second} behind the latest IMU sample. This delay gives LiDAR and optical-flow measurements time to arrive, so the filter can fuse them at their measurement timestamps. In the second stage, a separate output predictor uses more recent IMU samples to propagate the estimate forward to the present for the flight controller.
 \begin{figure}[tbh]
     \centering
-    \includegraphics[width=0.8\linewidth]{figures/ins_design.png}
+    \includegraphics[width=0.9\linewidth]{figures/ins_design.pdf}
     \caption{Delayed-horizon ESKF and fast output predictor}
+    \label{fig:ins_design}
 \end{figure}
 
 \subsection{Error-State Kalman Filter (ESKF)}
 
-The drone estimates its motion using an error-state Kalman filter (ESKF). Our ESKF is heavily inspired by Sola's~\cite{Sol2017} quaternion-based formulation for the IMU propogration step. We adapted it to fuse the downward facing LiDAR and optical-flow during localization.
-
-The 17-component nominal state is:
+The drone estimates its motion using an error-state Kalman filter (ESKF). Our ESKF is heavily inspired by Sola's~\cite{Sol2017} quaternion-based formulation for the IMU propogration step. We adapted it to fuse the downward facing LiDAR and optical-flow during localization. The 17-component nominal state is:
 \[
     \bm{x} = \begin{bmatrix}\,\bm{p}&\bm{v}&\bm{q}&\bm{h}&\bm{\beta}_\omega&\bm{\beta}_a\,\end{bmatrix}^\top \in \mathbb{R}^{17}
 \]

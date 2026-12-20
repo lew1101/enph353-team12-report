@@ -1,0 +1,48 @@
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex
+*.synctex.gz
+*.synctex(busy)
+*.dvi
+*.xdv
+
+# Bibliography
+*.bbl
+*.bcf
+*.blg
+*.run.xml
+
+# Glossaries and indices
+*.acn
+*.acr
+*.alg
+*.glg
+*.glo
+*.gls
+*.idx
+*.ilg
+*.ind
+
+# Latexmk
+*.nav
+*.snm
+*.vrb
+
+# Build directories
+build/
+out/
+_minted*/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.bak
+*.swp
+*~

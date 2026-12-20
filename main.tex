@@ -1,0 +1,112 @@
+\documentclass[12pt]{article}
+\usepackage[letterpaper,margin=0.7in]{geometry}
+\usepackage[toc,page]{appendix}
+\usepackage[hidelinks]{hyperref}
+\usepackage{pdfpages}
+\usepackage{graphicx}
+
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{amssymb}
+\usepackage{caption}
+\usepackage[backend=biber,style=ieee]{biblatex}
+\usepackage{siunitx}
+
+
+\DeclareMathOperator{\Expq}{Exp_q}
+
+\addbibresource{main.bib}
+
+\begin{document}
+
+\captionsetup[figure]{margin=1.5cm,font=small,labelfont={bf},name={Figure},labelsep=colon,textfont={it}}
+\captionsetup[table]{margin=1.5cm,font=small,labelfont={bf},name={Table},labelsep=colon,textfont={it}}
+
+\newgeometry{margin=1in}
+
+\begin{titlepage}
+    \centering
+    \thispagestyle{empty}
+
+    {\Large The University of British Columbia\par}
+    \vspace{0.25cm}
+    {\large Engineering Physics\par}
+    \vspace{0.6cm}
+    {\large ENPH 353 Final Report\par}
+
+    \vfill
+
+    {\huge\bfseries Autonomous Drone for the\\[0.2em]
+    2026 ENPH 353 Competition\par}
+    \vspace{0.5cm}
+    {\large State Estimation, Flight Control, and Clueboard Recognition\par}
+
+    \IfFileExists{images/drone.png}{%
+        \vspace{1.0cm}
+        \includegraphics[
+            width=0.78\textwidth,
+            height=0.30\textheight,
+            keepaspectratio
+        ]{images/drone.png}\par
+    }{}
+
+    \vfill
+
+    {\large\bfseries Team 12\par}
+    \vspace{0.35cm}
+    {\large Kenneth Lew (59178384)\par}
+    {\large Tom Holt (31492903)\par}
+    \vspace{0.6cm}
+    {\large December 3, 2026\par}
+\end{titlepage}
+
+\clearpage
+
+
+% -------------------------------------------------------------------
+% Contents, list of figures, list of tables
+\newpage
+\tableofcontents
+\thispagestyle{empty}
+\clearpage
+
+%\listoffigures
+%\listoftables
+
+\newpage
+\pagenumbering{arabic}
+\restoregeometry
+
+% -------------------------------------------------------------------
+% Main sections (as required)
+% -------------------------------------------------------------------
+
+\input{sections/1_introduction.tex}
+\input{sections/2_system_architecture.tex}
+\input{sections/3_localization.tex}
+\input{sections/4_guidance_and_control}
+\input{sections/5_clueboard_vision.tex}
+\input{sections/6_results_and_discussion.tex}
+\input{sections/7_conclusion.tex}
+
+
+
+% -------------------------------------------------------------------
+% Bibliography
+% -------------------------------------------------------------------
+\newpage
+
+\printbibliography[heading=bibintoc,title={References}]
+
+% -------------------------------------------------------------------
+% Appendices
+% -------------------------------------------------------------------
+
+\newpage
+
+\begin{appendices}
+\input{sections/A_eskf_derivation.tex}
+\input{sections/B_trajectory_controller.tex}
+\end{appendices}
+
+\end{document}

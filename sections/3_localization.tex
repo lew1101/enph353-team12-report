@@ -1,43 +1,282 @@
 \section{Localization}
 
-\subsection{Delayed-Horizon Fusion and Output Predictor}
+The localization system combines IMU, LiDAR, barometer, and
+optical-flow measurements to estimate the drone's position,
+velocity, and attitude. The system employs an error-state
+Kalman filter (ESKF) operating on a delayed fusion horizon,
+together with a separate output predictor that provides a
+low-latency state estimate to the flight controller.
 
-The localization system combines IMU, LiDAR, and optical-flow measurements to estimate the drone's motion. A typical solution commonly used for systems that infer state by fusing information from multiple sensors is the Kalman filter. However, one problem that we encountered is that LiDAR and optical-flow measurements can reach the filter after the time they describe because of communication and processing delays. This problem is commonly known as \textit{out-of-sequence measurement}~(OOSM).
+\subsection{Optical Flow Estimation}
 
-Our initial implementation discarded LiDAR or optical-flow measurements whose timestamps were older than the most recently fused measurement. This made optical flow particularly vulnerable to arriving out of order. The downward-facing camera captured images at \SI{30}{\hertz}, and each flow estimate was computed from two consecutive frames and timestamped at their midpoint. The estimate was therefore already about \SI{33}{\milli\second} old when the second frame was captured, with additional latency from feature-tracking processing and ROS message transport. Meanwhile, the \SI{200}{\hertz} IMU provided a new sample every \SI{5}{\milli\second}, so the filter could propagate several times before the optical-flow update arrived. A newer LiDAR reading could also be fused while the flow estimate was still being computed, causing the older flow update to be discarded.
+
+To constrain horizontal velocity without relying on external
+positioning systems, we used optical flow, which is estimated from consecutive images captured by the downward-facing camera. Up to 200 \emph{Shi--Tomasi} corner features are detected within a
+region of interest and tracked between consecutive frames
+using the pyramidal \emph{Lucas--Kanade} method. The tracked image coordinates are converted into normalized camera coordinates
+using the camera intrinsic parameters.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/optical_flow.pdf}
+    \caption{Optical flow during a Gazebo turn. 
+(a) Detected features within region of interest (ROI). 
+(b) Lucas--Kanade feature displacements
+over a \SI{35}{\milli\second} interval, with 197 RANSAC inliers
+(green) and 3 outliers (red).
+(c) Fitted displacement
+field in normalized camera coordinates, exhibiting
+a \SI{4.3}{\deg} clockwise image rotation. The purple
+arrow denotes the translation $\bm{t}$ at the
+principal point.}
+\label{fig:optical_flow}
+\end{figure}
+
+A similarity transformation is fitted to the corresponding feature points using RANSAC:
+\begin{equation}
+    \bm{s}_i' = \bm{M}\bm{s}_i + \bm{t},
+\end{equation}
+where $\bm{s}_i$ and $\bm{s}_i'$ are the normalized feature
+coordinates in consecutive images, $\bm{M}$ represents
+in-plane rotation and uniform scaling, and $\bm{t}$ is the
+translation component. Fitting a similarity transformation accounts for
+in-plane image rotation and uniform scaling, allowing
+the flow at the principal point to be estimated
+independently of the spatial distribution of the
+tracked features. The normalized optical flow at the principal point is
+estimated as:
+\begin{equation}
+    \bm{z}_F = \frac{\bm{t}}{\Delta t},
+\end{equation}
+where $\Delta t$ is the interval between the two images.
+The measurement covariance is estimated from the residuals
+of the inlier feature correspondences, accounting for their
+spatial distribution. Estimates with insufficient or poorly
+distributed inliers are discarded. The resulting optical-flow measurement and its covariance
+are published to the localization node, with the measurement
+timestamp set to the midpoint of the two image timestamps.
+
+\subsection{Error-State Kalman Filter (ESKF)}
+
+The drone estimates its motion using an error-state Kalman filter (ESKF), built upon Sol\`{a}'s~\cite{Sol2017} quaternion-based formulation, which has also been used by PX4's \textit{EKF2}~\cite{px4ekf2} since 2024. The filter combines inertial measurements with observation from the downward-facing LiDAR, barometer, and optical-flow camera. 
+
+Unlike a conventional extended Kalman filter (EKF), the ESKF maintains a nominal state propagated through nonlinear system dynamics, while representing uncertainty in the local error state space (tangent space). As discussed by Sol\`{a}~\cite{Sol2017}, separating the nominal state from the error state allows large nonlinear motion to propagated independent of small perturbations, which provides more meaningful linearizations of the error state, simplifying the error dynamics, and better numerical conditioning. 
+
+\subsubsection{Filter Formulation}
+
+The 17-component nominal state is defined as
+\begin{equation}
+    \bm{x} =
+    \begin{bmatrix}
+        \bm{p}^\top &
+        \bm{v}^\top &
+        \bm{q}^\top &
+        \bm{\beta}_\omega^\top &
+        \bm{\beta}_a^\top &
+        h
+    \end{bmatrix}^\top
+    \in \mathbb{R}^6 \times S^3 \times \mathbb{R}^7,
+\end{equation}
+where $\bm{p},\bm{v}\in\mathbb{R}^3$ are the
+world-frame position and velocity,
+$\bm{q}\in S^3$ is the attitude quaternion,
+$\bm{\beta}_\omega,\bm{\beta}_a\in\mathbb{R}^3$
+are the gyroscope and accelerometer biases, and
+$h\in\mathbb{R}$ is the local ground elevation.
+
+The corresponding error state is defined as
+\begin{equation}
+    \delta\bm{x} =
+    \begin{bmatrix}
+        \delta\bm{p}^\top &
+        \delta\bm{v}^\top &
+        \delta\bm{\theta}^\top &
+        \delta\bm{\beta}_\omega^\top &
+        \delta\bm{\beta}_a^\top &
+        \delta h
+    \end{bmatrix}^\top
+    \in\mathbb{R}^{16}.
+\end{equation}
+The true state is related to the nominal state through
+the perturbation operator\footnote{See \cref{app:perturbation} for the definition of the perturbation operator and the state difference operator.} $\boxplus$:
+\begin{equation}
+    \bm{x}_{\mathrm{true}}
+    = \bm{x}\boxplus\delta\bm{x}.
+\end{equation}
+While the Euclidean state components are perturbed
+additively, the attitude is perturbed multiplicatively:
+\begin{equation}
+    \bm{q}_{\mathrm{true}} =
+    \bm{q}\otimes
+    \operatorname{Exp}_q(\delta\bm{\theta}),
+\end{equation}
+where $\delta\bm{\theta}\in\mathbb{R}^3$ represents
+a local attitude perturbation.
+
+\paragraph{Prediction.}
+The nominal state is propagated using bias-corrected
+IMU measurements, with the world-frame acceleration
+evaluated at the midpoint attitude to account for
+rotation during the integration interval. The IMU
+biases and local ground elevation are modelled as
+random walk processes.
+
+The uncertainty in the nominal state is propagated
+through the linearized error state dynamics:
+\begin{equation}
+    \bm{P}\leftarrow
+    \bm{F}\bm{P}\bm{F}^\top
+    +\bm{G}\bm{Q}\bm{G}^\top,
+\end{equation}
+where $\bm{F}$ and $\bm{G}$ are the error state
+transition and process noise Jacobians, respectively,
+and $\bm{Q}$ is the discrete-time process noise
+covariance. The nominal and error state propagation
+models are detailed in~\cref{app:eskf_nominal,app:eskf_error}.
+
+\paragraph{Measurement Correction.}
+For a nonlinear measurement model
+$\bm{h}(\bm{x},\bm{u})$, the measurement Jacobian
+is evaluated with respect to the error state:
+\begin{equation}
+    \bm{H}\coloneqq
+    \left.
+    \pdv{\bm{h}(\bm{x}\boxplus\delta\bm{x},\bm{u})}
+        {\delta\bm{x}}
+    \right|_{\delta\bm{x}=0}.
+\end{equation}
+The estimated error state is obtained from the
+measurement innovation
+$\tilde{\bm{y}}=\bm{z}-\bm{h}(\bm{x},\bm{u})$
+using the Kalman gain $\bm{K}$, and subsequently
+injected into the nominal state:
+\begin{equation}
+    \delta\hat{\bm{x}}=\bm{K}\tilde{\bm{y}},
+    \qquad
+    \bm{x}\leftarrow\bm{x}\boxplus\delta\hat{\bm{x}}.
+\end{equation}
+The covariance is updated using the Joseph form and
+transformed to account for the change in the nominal
+state reference. The estimated error state is then
+reset to zero. The complete correction and reset
+formulation is provided in Appendix A.5.
+
+\subsubsection{Measurement Models}
+
+\paragraph{LiDAR.} The downward-facing LiDAR measures the range to the
+local ground surface. The measurement model accounts
+for vehicle inclination and sensor mounting offset by
+intersecting the LiDAR beam with the estimated ground
+plane.
+
+\paragraph{Barometer.} The barometer provides an independent estimate of
+vertical position from atmospheric pressure, with a
+constant offset calibrated during initialization.
+Unlike the LiDAR, this measurement is independent of
+the local terrain elevation. Fusing both measurements
+allows the filter to distinguish changes in vehicle
+altitude from variations in terrain elevation.
+
+\paragraph{Optical Flow.} The optical flow constrains horizontal velocity
+through the normalized image velocity at the camera's
+principal point. The measurement model accounts for
+apparent image motion due to camera rotation and uses
+the estimated optical-axis depth to relate image
+motion to metric translational velocity. This allows
+horizontal velocity to be constrained without an
+external positioning system.
+
+The complete measurement models are provided in~\cref{app:measurement_models}.
+
+\subsubsection{Measurement Validation and Implementation}
+
+Normalized innovation squared (NIS) gating is employed
+to identify measurements that are statistically
+inconsistent with the predicted state. The NIS is
+computed as
+\begin{equation}
+    \epsilon =
+    \tilde{\mathbf{y}}^\top \bm{S}^{-1}\tilde{\mathbf{y}}.
+\end{equation}
+
+Measurements exceeding predefined thresholds are
+rejected to prevent erroneous corrections. For
+optical-flow updates, the measurement-noise covariance
+is progressively inflated when the threshold is
+exceeded, reducing the influence of potentially
+unreliable measurements rather than immediately
+discarding them. The measurement is rejected if
+the NIS remains above the threshold after reaching
+the maximum permitted covariance inflation.
+
+The filter is implemented in C++ within a dedicated
+ROS~2 localization node (\texttt{/ins\_node}).
+CasADi is used to generate optimized C kernels of the
+nominal state propagation, error-state Jacobians,
+measurement models, and error injection. Automatic differentiation reduces the need for manual
+Jacobian derivation, while offline code generation
+avoids runtime symbolic evaluation and numerical
+differentiation.
+
+\subsection{Delayed Fusion and Output Prediction}
+
+Communication and processing delays can cause sensor measurement to arrive at the filter after their corresponding measurement times, a problem known as \textit{out-of-sequence measurement}~(OOSM).
+
+This problem was particularly significant for optical flow. The downward-facing camera captured images at \SI{30}{\hertz}, and each flow estimate was computed from two consecutive frames and timestamped at their midpoint. Each midpoint-timestamped optical-flow estimate is already approximately \SI{15}{\milli\second} old when the second frame was captured, with additional latency from feature-tracking processing and ROS message transport. In testing, it was found that the latency was frequently around 30 to 40 \si{\milli\second}. Meanwhile, the \SI{200}{\hertz} IMU provided a new sample every \SI{5}{\milli\second}, so the filter could propagate several times before the optical-flow update arrived. A newer LiDAR reading could also be fused while the flow estimate was still being computed, causing the older flow update to be discarded.
 
 % One way to address this problem is to rewind and replay the Kalman filter. The filter restores the state estimate and covariance from before the measurement timestamp, applies the measurement update, and then replays the subsequent measurements in chronological order. A major drawback of this approach is that the amount of reprocessing grows with the measurement delay. Other methods, such as the \textit{state augementation} and \textit{fixed-lag smoothing}, can perform OOSM updates directly, but they considerably increase implementation complexity and computational requirements.
 
-Rewinding and replaying the filter can incorporate late measurements, but the longer the delay, the more updates the filter has to recompute. Our solution to this problem is inspired by PX4's \textit{EKF2} state estimator~\cite{px4ekf2}, which uses a two-stage approach. In the first stage, our error-state Kalman filter (ESKF) runs \SI{100}{\milli\second} behind the latest IMU sample. This delay gives LiDAR and optical-flow measurements time to arrive, so the filter can fuse them at their measurement timestamps. In the second stage, a separate output predictor uses more recent IMU samples to propagate the estimate forward to the present for the flight controller.
-\begin{figure}[tbh]
+Although \textit{rewinding and replaying} the filter can incorporate late measurements, its computational cost increases with measurement delay. Instead, our solution to this problem is inspired by PX4's \textit{EKF2} state estimator~\cite{px4ekf2}, which uses a two-stage approach, as illustrated in \cref{fig:ins_design}. 
+
+\begin{figure}[h]
     \centering
     \includegraphics[width=0.9\linewidth]{figures/ins_design.pdf}
     \caption{Delayed-horizon ESKF and fast output predictor}
     \label{fig:ins_design}
 \end{figure}
 
-\subsection{Error-State Kalman Filter (ESKF)}
+The ESKF operates at a delayed fusion horizon
+\begin{equation}
+    t_d = t_k - T_d,
+\end{equation}
+where $t_k$ is the timestamp of the latest IMU sample and
+$T_d = \SI{100}{\milli\second}$ is the configured fusion
+delay. Incoming measurements are buffered and processed
+in chronological order as the fusion horizon advances.
+Provided that their latency does not exceed $T_d$,
+measurements can therefore be fused at their corresponding
+timestamps without rewinding the filter.
 
-The drone estimates its motion using an error-state Kalman filter (ESKF). Our ESKF is heavily inspired by Sola's~\cite{Sol2017} quaternion-based formulation for the IMU propogration step. We adapted it to fuse the downward facing LiDAR and optical-flow during localization. The 17-component nominal state is:
-\[
-    \bm{x} = \begin{bmatrix}\,\bm{p}&\bm{v}&\bm{q}&\bm{h}&\bm{\beta}_\omega&\bm{\beta}_a\,\end{bmatrix}^\top \in \mathbb{R}^{17}
-\]
-where $\bm p$ and $\bm v$ are the world frame position and velocity, $\bm q$ is the attitude quaternion, $\bm h$ is the local ground elevation, $\bm \beta_\omega$ is the gyro bias, and $\bm \beta_a$ is the accelerometer bias. The nominal state is the filter's current best estimate of the true state. 
-
-\subsubsection{Nominal State Propagation}
-
-At each IMU update, the filter propagates the kinematic states (position, velocity, and attitude) using bias-corrected gyro and accelerometer readings:
+To avoid introducing this delay into the state feedback
+used for flight control, a separate output predictor propagates the kinematic
+state at the full IMU rate to provide a low-latency
+estimate for flight control. At each delayed ESKF
+update, the corrected kinematic state is propagated
+through the buffered IMU measurements to obtain a
+reference estimate at the present time. The output state is then corrected towards this
+reference through first-order exponential feedback:
 \begin{equation}
 \begin{aligned}
-\bm{p} &\leftarrow\bm{p}+\bm{v}\Delta t+\frac 12 \bm{a}_W \Delta t^2 \\
-\bm{v} &\leftarrow\bm{v} + \bm{a}_W\Delta t \\
-\bm{q} &\leftarrow\bm{q}\otimes\Expq((\bm{\omega}_{meas}-\bm{\beta}_\omega)\Delta t)
+    \mathbf{p}_o &\leftarrow
+    \mathbf{p}_o +
+    \alpha_p(\mathbf{p}_{\mathrm{ref}}-\mathbf{p}_o),\\
+    \mathbf{v}_o &\leftarrow
+    \mathbf{v}_o +
+    \alpha_v(\mathbf{v}_{\mathrm{ref}}-\mathbf{v}_o),\\
+    \mathbf{q}_o &\leftarrow
+    \operatorname{Slerp}
+    (\mathbf{q}_o,\mathbf{q}_{\mathrm{ref}},\alpha_q),
 \end{aligned}
 \end{equation}
-where $\Expq$ is the $\mathrm{SO}(3)$ quaternion exponential map, $R(\bm{q})$ is the $3\times3$ rotation matrix corresponding to the body to world transformation represented by the attitude quaternion $\bm q$, and $\bm{a}_W =R(\bm{q})(\bm{a}_{meas}-\bm{\beta}_a)+\bm{g}$ is the acceleration of the drone in the world frame. During IMU propagation, the nominal gyroscope bias, accelerometer bias, and local ground elevation are held constant. Their estimates can change during a measurement update.
-
-IMU propagation provides a new estimate at every IMU sample, but small errors can accumulate as the measurements are integrated, which can cause the predicted state to drift away from the true state as time progresses. For example, a small error in the predicted attitude of the drone can cause the filter to infer horizontal acceleration in the drone even if the drone is perfectly stationary in x and y during a hover. Integrating this horizontal acceleration would cause estimated velocity and position to drift. As such, the filter propagates an error covariance alongside the nominal state to track uncertainty in each state component and how errors in different components are correlated.
-
-\subsection{Output Predictor}
-
-
+where the subscript $o$ denotes the output predictor
+state. The
+correction gains are given by
+\begin{equation}
+    \alpha_i = 1-\exp(-\Delta t/\tau_i),
+    \qquad i\in\{p,v,q\},
+\end{equation}
+where $\Delta t$ is the interval between successive
+feedback updates and $\tau_i$ is the corresponding
+tracking time constant. A smaller $\tau_i$ gives faster corrections but more abrupt changes, whereas a larger $\tau_i$ provides smoother corrections but slower convergence. This allows delayed ESKF corrections to be incorporated
+smoothly without introducing abrupt changes in the
+published state.

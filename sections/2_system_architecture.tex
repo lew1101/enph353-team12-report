@@ -1,13 +1,55 @@
 \section{System Architecture}
 
-\begin{figure}[tbh]
+The autonomous drone was implemented using a modular ROS 2 architecture, separating computer vision, state estimation, flight control, and mission management into dedicated packages. This separation allowed individual systems to be tested and tuned independently. \cref{fig:system_design} illustrates the overall system architecture, including the ROS 2 topics and services used to enable communication between nodes. 
+
+\begin{figure}[h]
     \centering
     \includegraphics[width=\linewidth]{figures/system_design.pdf}
     \caption{ROS 2 system architecture of the autonomous drone.}
     \label{fig:system_design}
 \end{figure}
 
-\subsection{Overview of the system and ROS 2 Data Flow}
+\subsection{System Overview and Data flow}
+
+The system consists of two main pipelines: vehicle state estimation, and clueboard recognition. 
+
+In the state estimation pipeline, images from the downward-facing camera are processed to obtain normalized optical flow measurements. These measurements are combined with onboard inertial and altitude ranging sensors, are supplied to an error-state Kalman Filter (ESKF). The filter fuses these measurements to estimate the drone's position, velocity, orientation, and height from the terrain. This provides feedback to the flight controller, which uses the estimated vehicle state to generate the force and torque commands required to track the desired trajectory. 
+
+In the clueboard recognition pipeline, the board rectifier node continuously receives images from the forward-facing camera. Upon request from the mission manager, the node detects, crops, and perspective-corrects the clueboard in the latest image. The recitified image is subsequently forwarded to the optical character recognition (OCR) node, where a convolutional recurrent neural network (CRNN) extracts the clue text. The extracted text is then returned to the mission manager for score submission.
 
 
 \subsection{Autonomous Mission Sequencing}
+
+Mission execution is coordinated by two interacting
+finite-state machines implemented in the mission manager
+and flight controller. The vehicle follows a predefined
+route consisting of eight clueboard inspection stops
+and intermediate fly-through waypoints for obstacle
+avoidance. Figure~\ref{fig:mission_sequence} illustrates
+the nominal execution sequence and communication between
+the subsystems.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/mission_sequence.pdf}
+    \caption{Nominal mission execution sequence illustrating the state transitions and internode communication between the flight controller, mission manager, and vision pipeline.}
+    \label{fig:mission_sequence}
+\end{figure}
+
+Once the flight controller is ready, the mission manager
+initiates the competition timer and requests execution of
+the first route segment. At each inspection stop, the
+flight controller maintains the desired pose and signals
+the mission manager once the specified position, velocity,
+and heading tolerances are satisfied. The mission manager then initiates clueboard recognition.
+Upon receiving a valid OCR result, it submits the recognized
+text with the corresponding clue ID to the score tracker
+and requests execution of the next route segment. A
+10-second inspection timeout prevents unsuccessful
+recognition attempts from stalling the mission.
+
+Following the final inspection, the mission manager
+terminates scoring while the flight controller maintains
+the final vehicle pose. This separation of responsibilities between the mission manager and the flight controller
+decouples mission-level sequencing from real-time guidance
+and control.

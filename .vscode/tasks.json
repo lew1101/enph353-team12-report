@@ -10,7 +10,9 @@
                 "-synctex=1",
                 "-interaction=nonstopmode",
                 "-file-line-error",
-                "-outdir=build",
+                "-emulate-aux-dir",
+                "-auxdir=build",
+                "-outdir=.",
                 "main.tex"
             ],
             "options": {

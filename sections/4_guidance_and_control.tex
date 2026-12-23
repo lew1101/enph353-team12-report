@@ -1,5 +1,70 @@
 \section{Guidance and Control}
 
-\subsection{Waypoint Planning and Bang-Bang Speed Profile}
+The simulated drone is modelled as a fully actuated rigid
+body, allowing forces and torques to be commanded
+independently along all three body axes. This decouples
+translational and rotational control objectives, allowing
+the drone to navigate the environment while independently
+orienting its camera towards clueboards.
+
+The guidance and control system consists of a waypoint-based
+trajectory planner, an attitude reference model, and
+feedback controllers that track the resulting references
+using the state estimates provided by the ESKF.
+
+\subsection{Waypoint-Based Trajectory Generation}
+
+The competition route is specified as an ordered sequence
+of three-dimensional waypoints. Intermediate waypoints are
+classified as \emph{fly-through} waypoints, while clueboard
+inspection locations are designated as \emph{stop-and-hold}
+waypoints with prescribed headings. Rather than stopping at every waypoint, the planner replaces
+sharp corners at fly-through waypoints with circular arcs
+tangent to the adjacent straight-line segments. The arc
+radius is determined by the turning angle, adjacent segment
+lengths, and waypoint acceptance radius. This produces a
+geometrically continuous path with continuous tangent
+directions at segment transitions.
+
+\subsection{Attitude reference model.}
+To avoid abrupt attitude commands, a critically damped second-order reference model 
+is used to shape the attitude command and generate consistent angular velocity and acceleration references.
+Inspired by the PX4 attitude reference model
+\cite{px4_attitude_reference}, the reference angular acceleration is governed by
+\begin{equation}
+    \boldsymbol{\alpha}_r =
+    \omega_n^2 \operatorname{Log}_q
+    (\mathbf{q}_r^* \otimes \mathbf{q}_{\mathrm{des}})
+    - 2\omega_n\boldsymbol{\omega}_r.
+\end{equation}
+Rather than using explicit numerical integration, the
+linear second-order dynamics in the local tangent space
+are discretized analytically. The resulting rotation
+increment is mapped back to the unit-quaternion space
+through the exponential map. Angular velocity and rotation
+increments are limited to enforce the desired rate bound.
+
+
 
 \subsection{Position and Attitude Tracking}
+
+\paragraph{Position tracking.}
+\begin{figure}[h]
+    \centering
+    \includegraphics[page=1, width=0.8\linewidth]{figures/reference_models.pdf}
+    \caption{Translational control with PID feedback and
+acceleration feedforward.}
+\end{figure}
+
+\paragraph{Attitude tracking.}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[page=2, width=0.8\linewidth]{figures/reference_models.pdf}
+    \caption{Attitude control with geometric PD feedback and
+model-based torque feedforward.}
+\end{figure}
+
+
+
+

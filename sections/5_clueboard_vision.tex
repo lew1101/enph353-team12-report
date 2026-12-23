@@ -3,3 +3,28 @@
 \subsection{Board Detection and Rectification}
 
 \subsection{CRNN Training and Inference}
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{lllr}
+        \toprule
+        Layer & Configuration & Output Shape & Parameters \\
+        \midrule
+        Input           & Grayscale     & $[1, 48, 144]$  & -- \\
+        Conv2D-BN-ReLU    & $32,\ 3\times3$  & $[32, 48, 144]$ & 352 \\
+        MaxPool         & $2\times2$      & $[32, 24, 72]$  & -- \\
+        Conv2D-BN-ReLU    & $64,\ 3\times3$  & $[64, 24, 72]$  & 18,560 \\
+        MaxPool         & $2\times2$      & $[64, 12, 36]$  & -- \\
+        Conv2D-BN-ReLU    & $128,\ 3\times3$ & $[128, 12, 36]$ & 73,984 \\
+        AdaptiveAvgPool & $(4,\ \mathrm{None})$ & $[128, 4, 36]$ & -- \\
+        Reshape         & --             & $[36, 512]$ & -- \\
+        BiLSTM          & 64 hidden units & $[36, 128]$ & 295,936 \\
+        Linear          & 38 classes      & $[36, 38]$  & 4,902 \\
+        \midrule
+        \multicolumn{3}{l}{Total trainable parameters} & 393,734 \\
+        \multicolumn{3}{l}{ONNX model size (FP32)} & 1.6 MB \\
+        \bottomrule
+    \end{tabular}
+    \caption{CRNN architecture.}
+    \label{tab:crnn_architecture}
+\end{table}

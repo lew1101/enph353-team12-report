@@ -1,20 +1,25 @@
 \documentclass[12pt]{article}
 \usepackage[letterpaper,margin=0.7in]{geometry}
 \usepackage[toc,page]{appendix}
-\usepackage[hidelinks]{hyperref}
+\usepackage[
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+]{hyperref}
 \usepackage{pdfpages}
 \usepackage{graphicx}
 \usepackage{tikz}
 
 \usepackage{mathtools}
+\usepackage{derivative}
+\usepackage{booktabs}
+\usepackage[capitalise,nameinlink, noabbrev]{cleveref}
 \usepackage{bm}
 \usepackage{amssymb}
 \usepackage{caption}
 \usepackage[backend=biber,style=ieee]{biblatex}
 \usepackage{siunitx}
-
-
-\DeclareMathOperator{\Expq}{Exp_q}
 
 \addbibresource{main.bib}
 
@@ -50,6 +55,14 @@
             keepaspectratio
         ]{images/drone.png}\par
     }{}
+
+    \vspace{2cm}
+
+    \includegraphics[
+            width=0.4\textwidth,
+            height=0.2\textheight,
+            keepaspectratio
+    ]{images/fizz_clue.png}\par
 
     \vfill
 
@@ -95,8 +108,7 @@
 % -------------------------------------------------------------------
 % Bibliography
 % -------------------------------------------------------------------
-\newpage
-
+\clearpage
 \printbibliography[heading=bibintoc,title={References}]
 
 % -------------------------------------------------------------------
@@ -106,7 +118,12 @@
 \newpage
 
 \begin{appendices}
+\crefalias{section}{appendix}
+\crefalias{subsection}{appendix}
+
 \input{sections/A_eskf_derivation.tex}
+
+\clearpage
 \input{sections/B_trajectory_controller.tex}
 \end{appendices}
 

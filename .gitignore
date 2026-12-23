@@ -37,6 +37,7 @@
 
 # Build directories
 build/
+aux/
 out/
 _minted*/
 
@@ -46,3 +47,6 @@ Thumbs.db
 *.bak
 *.swp
 *~
+
+.vscode/*
+!.vscode/tasks.json

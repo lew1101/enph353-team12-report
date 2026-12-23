@@ -1,1 +1,20 @@
 \section{Introduction}
+
+The final project for Engineering Physics 353 involves the
+design and implementation of an autonomous robotic system
+within a simulated Gazebo Harmonic environment using ROS 2 Jazzy. For the
+2026 competition, we were tasked with developing an
+autonomous vehicle capable of navigating the competition
+environment, locating clueboards, and reporting their
+contents through a designated ROS topic.
+
+Our team elected to develop a fully actuated drone, with particular emphasis on state
+estimation, guidance and control, and computer vision.
+Our primary objective was to reliably navigate the course
+and correctly identify as many clues as possible. A secondary
+objective was to minimize completion time through accurate
+localization, efficient trajectory generation, and minimizing trajectory tracking error. To achieve these objectives, we developed
+a modular system consisting of state estimation using sensor fusion, 
+a trajectory-based flight controller, and a
+neural network for clueboard text recognition. The complete source code, simulation environment, and system
+configuration files is available on GitHub\footnote{\url{https://github.com/lew1101/enph353-team12-2026}}.

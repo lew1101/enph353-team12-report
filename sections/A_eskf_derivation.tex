@@ -1,7 +1,331 @@
-\section{ESKF Derivation}
+\section{ESKF Formulation} \label{app:eskf}
 
-\subsection{Error State Dynamics}
+\subsection{State-Space Perturbation} \label{app:perturbation}
 
-\subsection{Measurement Models}
+The true state is represented as a perturbation of the
+nominal state:
+\begin{equation}
+    \bm{x}_{\mathrm{true}} =
+    \bm{x}\boxplus\delta\bm{x},
+\end{equation}
+where the perturbation operator (boxplus) is defined as:
+\begin{equation}
+    \bm{x}\boxplus\delta\bm{x} =
+    \begin{bmatrix}
+        \bm{p}+\delta\bm{p} \\
+        \bm{v}+\delta\bm{v} \\
+        \bm{q}\otimes
+        \operatorname{Exp}_q(\delta\bm{\theta}) \\
+        \bm{\beta}_\omega+
+        \delta\bm{\beta}_\omega \\
+        \bm{\beta}_a+
+        \delta\bm{\beta}_a \\
+        h+\delta h
+    \end{bmatrix}.
+\end{equation}
+where $\otimes$ denotes the Hamilton product and
+$\operatorname{Exp}_q:\mathbb{R}^3\rightarrow S^3$
+maps a rotation vector to its corresponding unit
+quaternion.
+The state difference operator (boxminus) is defined as:
+\begin{equation}
+    \bm{x}_1\boxminus\bm{x}_2 =
+    \begin{bmatrix}
+        \bm{p}_1-\bm{p}_2 \\
+        \bm{v}_1-\bm{v}_2 \\
+        \operatorname{Log}_q
+        (\bm{q}_2^*\otimes\bm{q}_1) \\
+        \bm{\beta}_{\omega,1}
+        -\bm{\beta}_{\omega,2} \\
+        \bm{\beta}_{a,1}
+        -\bm{\beta}_{a,2} \\
+        h_1-h_2
+    \end{bmatrix},
+\end{equation}
+where $(\cdot)^*$ denotes quaternion conjugation and $\operatorname{Log}_q: S^3 \to \mathbb{R}^3$ maps a unit quaternion to its corresponding rotation vector in $\mathbb{R}^3$
+The attitude error is therefore defined as a
+right-multiplicative local perturbation.
 
-\subsection{Error injection and reset}
+\subsection{Nominal State Propagation} \label{app:eskf_nominal}
+
+At each IMU update, the filter propagates the kinematic states (position, velocity, and attitude) using bias-corrected gyro and accelerometer reading.
+The world-frame acceleration and body-frame
+angular velocity are given by:
+\begin{equation}
+    \bm\omega = \bm{\omega}_{meas} - \bm{\beta}_\omega, \qquad
+    \bm{a}_B = \bm{a}_{meas}-\bm{\beta}_a
+\end{equation}
+
+To account for changes in orientation during each integration interval, the world-frame acceleration is evaluated using the midpoint attitude:
+\begin{equation}
+  \bm{q}_{mid} = \bm{q} \otimes \operatorname{Exp}_q\left(\frac{\bm\omega\Delta t}{2}\right), \qquad
+    \bm{a}_W = \mathrm{R}(\bm{q}_{mid})\bm{a}_B + \bm{g}
+\end{equation}
+where $\otimes$ denotes the Hamilton product, $\operatorname{Exp}_q: \mathbb{R}^3 \to S^3$ denotes the quaternion exponential map that maps a rotation vector to its corresponding unit quaternion, and $\mathrm{R}: S^3 \to \mathrm{SO}(3)$ maps the unit quaternion to its corresponding body to world rotation matrix.
+
+The nominal position, velocity, and orientation are subsequently propagated according to:
+\begin{equation}
+\begin{aligned}
+\bm{p} &\leftarrow\bm{p}+\bm{v}\Delta t+\frac 12 \bm{a}_W \Delta t^2 \\
+\bm{v} &\leftarrow\bm{v} + \bm{a}_W\Delta t \\
+\bm{q} &\leftarrow\bm{q}\otimes\operatorname{Exp}_q(\bm \omega \Delta t)
+\end{aligned}
+\end{equation}
+The quaternion is normalized following propagation. The gyroscope bias, accelerometer bias, and local ground elevation remain unchanged in the nominal propagation model, with their uncertainties accounted for through random-walk process noise.
+
+\subsection{Error State Propagation} \label{app:eskf_error}
+
+While the nominal state is propagated through the
+nonlinear dynamics, the uncertainty in the nominal
+state is propagated through the linearized error state
+dynamics. Let $f$ denote the discrete-time state transition
+function including the effects of process noise
+$\bm{w}$. The corresponding error state transition
+function is defined as
+\begin{equation}
+    f_\delta \coloneqq
+    f(\bm{x}\boxplus\delta\bm{x},\bm{u},\bm{w},\Delta t)
+    \boxminus f(\bm{x},\bm{u},0,\Delta t),
+\end{equation}
+where $\boxplus$ denotes the state perturbation operator
+and $\boxminus$ denotes the state difference operator.
+
+The process noise vector is defined as:
+\begin{equation}
+    \bm{w} \coloneqq
+    \begin{bmatrix}
+        \bm{n}_\omega^\top &
+        \bm{n}_a^\top &
+        \bm{n}_{\beta_\omega}^\top &
+        \bm{n}_{\beta_a}^\top &
+        n_h
+    \end{bmatrix}^\top
+    \in \mathbb{R}^{13},
+\end{equation}
+where $\bm{n}_\omega$ and $\bm{n}_a$ represent sampled
+gyroscope and accelerometer measurement noise,
+respectively, and the remaining terms represent
+discrete random walk increments. To linearize the error state dynamics consistently
+with the midpoint integration of the nominal state,
+let:
+\begin{equation}
+    \bm{\phi} \coloneqq \bm{\omega}\Delta t.
+\end{equation}
+Under the right-multiplicative attitude perturbation
+convention, the linearized midpoint attitude error is
+given by:
+\begin{equation}
+    \delta\bm{\theta}_{\mathrm{mid}}
+    =
+    \operatorname{Exp}\left(-\frac{\bm{\phi}}{2}\right)
+    \delta\bm{\theta}
+    -
+    \bm{J}_r\left(\frac{\bm{\phi}}{2}\right)
+    (\delta\bm{\beta}_\omega+\bm{n}_\omega)
+    \frac{\Delta t}{2},
+\end{equation}
+where $\operatorname{Exp}:\mathbb{R}^3\rightarrow SO(3)$
+is the rotation exponential map and:
+\[
+\bm{J}_r(\phi) = \bm{I}-\frac{1-\cos\theta}{\theta^2}[\phi]_\times+\frac{\theta-\sin\theta}{\theta^3}[\phi]_\times^2, \qquad \theta = \lVert\phi\rVert
+\]
+is the right Jacobian of $SO(3)$. 
+
+The corresponding world-frame acceleration error is:
+\begin{equation}
+    \delta\bm{a}_W =
+    -\bm{R}(\bm{q}_{\mathrm{mid}})
+    \left(
+        [\bm{a}_B]_\times\delta\bm{\theta}_{\mathrm{mid}}
+        +\delta\bm{\beta}_a+\bm{n}_a
+    \right),
+\end{equation}
+where $[\cdot]_\times$ denotes the skew-symmetric
+cross-product matrix. The linearized discrete-time error state dynamics
+are therefore given by:
+\begin{equation}
+\begin{aligned}
+    \delta\bm{p}
+    &\leftarrow
+    \delta\bm{p}+\delta\bm{v}\Delta t
+    +\frac{1}{2}\delta\bm{a}_W\Delta t^2,\\
+    \delta\bm{v}
+    &\leftarrow
+    \delta\bm{v}+\delta\bm{a}_W\Delta t,\\
+    \delta\bm{\theta}
+    &\leftarrow
+    \operatorname{Exp}(-\bm{\phi})\delta\bm{\theta}
+    -\bm{J}_r(\bm{\phi})
+    (\delta\bm{\beta}_\omega+\bm{n}_\omega)\Delta t,\\
+    \delta\bm{\beta}_\omega
+    &\leftarrow
+    \delta\bm{\beta}_\omega+\bm{n}_{\beta_\omega},\\
+    \delta\bm{\beta}_a
+    &\leftarrow
+    \delta\bm{\beta}_a+\bm{n}_{\beta_a},\\
+    \delta h
+    &\leftarrow
+    \delta h+n_h,
+\end{aligned}
+\end{equation}
+Collectively, these equations can be expressed as:
+\begin{equation}
+    \delta\bm{x}
+    \leftarrow
+    \bm{F}\delta\bm{x}+\bm{G}\bm{w},
+\end{equation}
+where:
+\begin{equation}
+    \bm{F}\coloneqq
+    \left.\pdv{f_\delta}{\delta\bm{x}}
+    \right|_{\delta\bm{x}=\bm{w}=0},
+    \qquad
+    \bm{G}\coloneqq
+    \left.\pdv{f_\delta}{\bm{w}}
+    \right|_{\delta\bm{x}=\bm{w}=0}
+\end{equation}
+are the error state transition Jacobian and process
+noise Jacobian, respectively. Both Jacobians are
+obtained through automatic differentiation of the
+linearized error state dynamics.
+
+Since the estimated error state is reset to zero
+following each correction and the process noise is
+assumed to be zero mean, the predicted error state
+mean remains zero under the linearized dynamics.
+Consequently, only the error state covariance is
+propagated:
+\begin{equation}
+    \bm{P}\leftarrow
+    \bm{F}\bm{P}\bm{F}^\top
+    +\bm{G}\bm{Q}\bm{G}^\top,
+\end{equation}
+where $\bm{Q}$ is the discrete-time process noise
+covariance.
+
+\subsection{Measurement Models} \label{app:measurement_models}
+
+Our ESKF implementation incorporates three complementary measurement models to constrain the inertial state estimate. 
+
+\paragraph{LiDAR.} 
+The downward-facing LiDAR provides a range measurement relative to the local ground surface. Unlike a direct altitude measurement that the barometer provides, the measured range depends on both the vehicle's position and attitude. Assuming a locally horizontal ground plane with elevation $h$, the predicted range is obtained by intersecting the LiDAR beam with the ground plane:
+\begin{equation}
+    h_{lidar}(\bm x) = \frac{
+        \mathbf{e}_3^\top
+        (\mathbf{p}+\mathrm{R}(\bm q)\mathbf{r}_{BL})-h
+    }{
+        \mathbf{e}_3^\top \mathrm{R}(\bm q)\mathbf{e}_3
+    }
+\end{equation}
+where $\mathbf{r}_{BL}$ is the body-frame displacement from the vehicle reference to the LiDAR, and $\mathbf{e}_3 = \begin{bmatrix}\, 0 & 0 & 1 \,\end{bmatrix}^\top$. This model accounts for both sensor mounting offset and the vehicle inclination.
+
+\paragraph{Barometer.}
+Pressure measurement are converted into altitude by directly inverting the atmospheric model employed by Gazebo:
+\begin{equation}
+    h_{baro}(\bm x) = \frac{T_0}{L}\left[1 - \left(\frac{p_{atm}}{p_0}\right)^\frac{R_sL}{g_0}\right] + \beta_b
+\end{equation}
+where $T_0$ is standard sea-level temperature, $L$ is the atmospheric temperature lapse rate, $p_0$ is standard sea-level pressure, $R_s$ is the specific gas constant for dry air, $g_0$ is the standard gravitational acceleration, and $\beta_b$ is the calibrated barometric altitude offset. $\beta_b$ is established during initialization, and assumed to be constant throughout flight. Unlike LiDAR, the barometer provides a vertical position that is independent of the local terrain elevation, allowing the filter to tell the difference between changes in vehicle altitude from changes terrain elevation. 
+
+\paragraph{Optical Flow.}
+The normalized image velocity at the principal point of
+the downward-facing camera is predicted as:
+\begin{equation}
+    h_{flow}(\bm x) =
+    \begin{bmatrix}
+        -v_{C,x}/d-\omega_{C,y}\\
+        -v_{C,y}/d+\omega_{C,x}
+    \end{bmatrix},
+\end{equation}
+where $d$ is the depth along the camera's optical axis,
+and $\bm{v}_C$ and $\bm{\omega}_C$ are the camera-frame
+linear and angular velocities. The camera velocities are obtained from the nominal state
+and bias-corrected gyroscope measurements:
+\begin{equation}
+\begin{aligned}
+    \bm{v}_C &=
+    \bm{R}_{WC}^\top
+    \left[
+        \bm{v}+
+        \bm{R}(\bm{q})
+        (\bm{\omega}\times\bm{r}_{BC})
+    \right],\\
+    \bm{\omega}_C &= \bm{R}_{BC}^\top\bm{\omega},
+\end{aligned}
+\end{equation}
+where $\bm{r}_{BC}$ and $\bm{R}_{BC}$ describe the camera
+mounting translation and rotation, and
+$\bm{R}_{WC}=\bm{R}(\bm{q})\bm{R}_{BC}$. The optical-axis depth is obtained by intersecting the
+camera's optical axis with the local ground plane, and is calculated using the filter's nominal states. 
+
+
+The process-noise covariance is constructed from
+continuous-time noise densities and random-walk
+coefficients:
+\begin{equation}
+    \bm{Q} = \operatorname{diag}\left(
+        \frac{\sigma_\omega^2}{\Delta t}\bm{I}_3,
+        \frac{\sigma_a^2}{\Delta t}\bm{I}_3,
+        \sigma_{\beta_\omega}^2\Delta t \bm{I}_3,
+        \sigma_{\beta_a}^2\Delta t \bm{I}_3,
+        \sigma_h^2\Delta t
+    \right).
+\end{equation}
+
+The IMU measurement-noise variances scale inversely
+with the integration interval, whereas the variances
+of the discrete random-walk increments scale
+proportionally with the integration interval.
+\subsection{Measurement Correction} \label{app:measurement_correction}
+
+For a measurement model $\bm{h}(\bm{x},\bm{u})$, the
+measurement Jacobian is evaluated w.r.t. the
+error state:
+\begin{equation}
+    \bm{H}\coloneqq
+    \left.
+    \pdv{
+        \bm{h}(\bm{x}\boxplus\delta\bm{x},\bm{u})
+    }{\delta\bm{x}}
+    \right|_{\delta\bm{x}=\bm{0}}.
+\end{equation}
+The difference between the true measurement $\bm z$ and the predicted measurement $\hat{\bm z} = h(\bm{x}, \bm{u})$ is known as the \emph{measurement innovation}, denoted as $\bm{\tilde{y}}$. The estimated error state is obtained from the measurement innovation using the Kalman gain, $\bm K$:
+\begin{equation}
+    \bm{K} = \bm{P}\bm{H}^\top \bm{S}^{-1}, \qquad
+    \widehat{\delta\bm{x}} =\bm{K}\bm{\tilde{y}}
+\end{equation}
+where $\bm{S}=\bm{H}\bm{P}\bm{H}^\top +\bm{R}$  is the known as the innovation covariance and $\bm{R}$ is the measurement-noise covariance. The process covariance is updated using the Joseph form:
+\begin{equation}
+    \bm{P}_c = (\bm{I}-\bm{K}\bm{H})\bm{P}
+    (\bm{I}-\bm{K}\bm{H})^\top
+    + \bm{K}\bm{R}\bm{K}^\top.
+\end{equation}
+The estimated error is then injected into the nominal
+state and the covariance is transformed to account
+for the change in the nominal-state reference:
+\begin{equation}
+    \bm{x} \leftarrow
+    \bm{x}\boxplus\widehat{\delta\bm{x}}, \qquad
+    \bm{P} \leftarrow
+    \bm{G}_r\bm{P}_c\bm{G}_r^\top,
+\end{equation}
+where $\bm{G}_r = \operatorname{diag}\left(\bm{I}_6, \bm{J}_r(\delta \hat{\theta}), \frac12[\delta\hat{\bm{\theta}}]_\times\right)$ is the error-state reset Jacobian.
+The estimated error state is subsequently reset to zero.
+
+% \newpage
+\subsection{Supplementary Localization Results}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figures/height.pdf}
+    \caption{Estimated vertical position and corresponding
+estimation error relative to Gazebo ground truth over
+the flight trajectory shown in \cref{fig:trajectory}.}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figures/errors.pdf}
+    \caption{Position, linear velocity, and attitude
+estimation errors relative to aligned Gazebo ground truth. Attitude errors are expressed
+in the body frame.}
+\end{figure}

@@ -11,12 +11,17 @@ The autonomous drone was implemented using a modular ROS 2 architecture, separat
 
 \subsection{System Overview and Data flow}
 
-The system consists of two main pipelines: vehicle state estimation, and clueboard recognition. 
-
-In the state estimation pipeline, images from the downward-facing camera are processed to obtain normalized optical flow measurements. These measurements are combined with onboard inertial and altitude ranging sensors, are supplied to an error-state Kalman Filter (ESKF). The filter fuses these measurements to estimate the drone's position, velocity, orientation, and height from the terrain. This provides feedback to the flight controller, which uses the estimated vehicle state to generate the force and torque commands required to track the desired trajectory. 
-
-In the clueboard recognition pipeline, the board rectifier node continuously receives images from the forward-facing camera. Upon request from the mission manager, the node detects, crops, and perspective-corrects the clueboard in the latest image. The rectified image is subsequently forwarded to the optical character recognition (OCR) node, where a convolutional recurrent neural network (CRNN) extracts the clue text. The extracted text is then returned to the mission manager for score submission.
-
+The state estimation pipeline fuses normalized optical flow,
+IMU, LiDAR, and barometer measurements using an error-state
+Kalman filter (ESKF). The estimated vehicle state provides
+feedback to the flight controller, which generates force
+and torque commands to track the desired trajectory.
+The clueboard recognition pipeline processes forward-facing
+camera images on request from the mission manager. Detected
+clueboards are perspective-corrected and passed to a
+convolutional recurrent neural network (CRNN) for text
+recognition. The extracted text is returned to the mission
+manager for score submission.
 
 \subsection{Autonomous Mission Sequencing}
 

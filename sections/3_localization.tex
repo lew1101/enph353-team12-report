@@ -19,22 +19,12 @@ using the camera intrinsic parameters.
 \begin{figure}[h]
     \centering
     \includegraphics[width=\linewidth]{figures/optical_flow.pdf}
-    \caption{Optical flow during a Gazebo turn. 
-(a) Detected features within region of interest (ROI). 
-(b) Lucas--Kanade feature displacements
-over a \SI{35}{\milli\second} interval, with 197 RANSAC inliers
-(green) and 3 outliers (red).
-(c) Fitted displacement
-field in normalized camera coordinates, exhibiting
-a \SI{4.3}{\deg} clockwise image rotation. The purple
-arrow denotes the translation $\bm{t}$ at the
-principal point.}
+    \caption{Optical-flow estimation during a Gazebo turn, showing (a) detected features, (b) Lucas--Kanade tracking and RANSAC inlier selection, and (c) the fitted displacement field and principal-point flow.}
 \label{fig:optical_flow}
 \end{figure}
-
 A similarity transformation is fitted to the corresponding feature points using RANSAC:
 \begin{equation}
-    \bm{s}_i' = \bm{M}\bm{s}_i + \bm{t},
+    \bm{s}_i' = \bm{M}\bm{s}_i + \bm{t}
 \end{equation}
 where $\bm{s}_i$ and $\bm{s}_i'$ are the normalized feature
 coordinates in consecutive images, $\bm{M}$ represents
@@ -46,7 +36,7 @@ independently of the spatial distribution of the
 tracked features. The normalized optical flow at the principal point is
 estimated as:
 \begin{equation}
-    \bm{z}_F = \frac{\bm{t}}{\Delta t},
+    \bm{z}_F = \frac{\bm{t}}{\Delta t}
 \end{equation}
 where $\Delta t$ is the interval between the two images.
 The measurement covariance is estimated from the residuals
@@ -84,7 +74,7 @@ $\bm{\beta}_\omega,\bm{\beta}_a\in\mathbb{R}^3$
 are the gyroscope and accelerometer biases, and
 $h\in\mathbb{R}$ is the local ground elevation.
 
-The corresponding error state is defined as
+The corresponding error state is defined as;
 \begin{equation}
     \delta\bm{x} =
     \begin{bmatrix}
@@ -105,109 +95,52 @@ the perturbation operator\footnote{See \cref{app:perturbation} for the definitio
 \end{equation}
 
 \paragraph{Prediction.}
-The nominal state is propagated using bias-corrected
-IMU measurements, with the world-frame acceleration
-evaluated at the midpoint attitude to account for
-rotation during the integration interval. The IMU
-biases and local ground elevation are modelled as
-random walk processes.
-
-The uncertainty in the nominal state is propagated
-through the linearized error state dynamics:
+The nominal state is propagated using bias-corrected IMU
+measurements, with acceleration evaluated at the midpoint
+attitude. The IMU biases and local ground elevation are
+modelled as random walk processes. The error-state covariance
+is propagated through the linearized dynamics:
 \begin{equation}
-    \bm{P}\leftarrow
+    \bm{P} \leftarrow
     \bm{F}\bm{P}\bm{F}^\top
-    +\bm{G}\bm{Q}\bm{G}^\top,
+    + \bm{G}\bm{Q}\bm{G}^\top.
 \end{equation}
-where $\bm{F}$ and $\bm{G}$ are the error state
-transition and process noise Jacobians, respectively,
-and $\bm{Q}$ is the discrete-time process noise
-covariance. The nominal and error state propagation
-models are detailed in~\cref{app:eskf_nominal,app:eskf_error}.
 
 \paragraph{Measurement Correction.}
-For a nonlinear measurement model
-$\bm{h}(\bm{x},\bm{u})$, the measurement Jacobian
-is evaluated with respect to the error state:
+The estimated error state is computed from the measurement
+innovation $\tilde{\bm{y}}$ and injected into the nominal
+state:
 \begin{equation}
-    \bm{H}\coloneqq
-    \left.
-    \pdv{\bm{h}(\bm{x}\boxplus\delta\bm{x},\bm{u})}
-        {\delta\bm{x}}
-    \right|_{\delta\bm{x}=0}.
-\end{equation}
-The estimated error state is obtained from the
-measurement innovation
-$\tilde{\bm{y}}=\bm{z}-\bm{h}(\bm{x},\bm{u})$
-using the Kalman gain $\bm{K}$, and subsequently
-injected into the nominal state:
-\begin{equation}
-    \delta\hat{\bm{x}}=\bm{K}\tilde{\bm{y}},
+    \delta\hat{\bm{x}} = \bm{K}\tilde{\bm{y}},
     \qquad
-    \bm{x}\leftarrow\bm{x}\boxplus\delta\hat{\bm{x}}.
+    \bm{x} \leftarrow
+    \bm{x}\boxplus\delta\hat{\bm{x}}.
 \end{equation}
-The covariance is updated using the Joseph form and
-transformed to account for the change in the nominal
-state reference. The estimated error state is then
-reset to zero. The complete correction and reset
-formulation is provided in Appendix A.5.
+where $\bm{K}$ is the Kalman gain. The covariance is updated using Joseph form and
+transformed to account for the change in the nominal state
+reference, after which the error state is reset.
 
-\subsubsection{Measurement Models}
+\paragraph{Measurement Models.}
+The downward-facing LiDAR measures the range to the local
+ground surface, accounting for vehicle inclination and sensor
+offset. The barometer independently constrains vertical
+position, allowing variations in terrain elevation to be
+distinguished from changes in vehicle altitude. Optical flow
+constrains horizontal velocity by accounting for camera
+rotation and relating normalized image motion to metric
+velocity through the estimated optical-axis depth.
 
-\paragraph{LiDAR.} The downward-facing LiDAR measures the range to the
-local ground surface. The measurement model accounts
-for vehicle inclination and sensor mounting offset by
-intersecting the LiDAR beam with the estimated ground
-plane.
+\paragraph{Measurement Validation and Implementation.}
+Normalized innovation squared (NIS) gating rejects
+measurements inconsistent with the predicted state. For
+optical-flow measurements, the measurement covariance is
+progressively inflated before resorting to rejection.
+The ESKF is implemented in C++, with CasADi-generated C
+kernels for state propagation, Jacobian evaluation,
+measurement prediction, and error injection.
 
-\paragraph{Barometer.} The barometer provides an independent estimate of
-vertical position from atmospheric pressure, with a
-constant offset calibrated during initialization.
-Unlike the LiDAR, this measurement is independent of
-the local terrain elevation. Fusing both measurements
-allows the filter to distinguish changes in vehicle
-altitude from variations in terrain elevation.
-
-\paragraph{Optical Flow.} The optical flow constrains horizontal velocity
-through the normalized image velocity at the camera's
-principal point. The measurement model accounts for
-apparent image motion due to camera rotation and uses
-the estimated optical-axis depth to relate image
-motion to metric translational velocity. This allows
-horizontal velocity to be constrained without an
-external positioning system.
-
-The complete measurement models are provided in~\cref{app:measurement_models}.
-
-\subsubsection{Measurement Validation and Implementation}
-
-Normalized innovation squared (NIS) gating is employed
-to identify measurements that are statistically
-inconsistent with the predicted state. The NIS is
-computed as
-\begin{equation}
-    \epsilon =
-    \tilde{\mathbf{y}}^\top \bm{S}^{-1}\tilde{\mathbf{y}}.
-\end{equation}
-
-Measurements exceeding predefined thresholds are
-rejected to prevent erroneous corrections. For
-optical-flow updates, the measurement-noise covariance
-is progressively inflated when the threshold is
-exceeded, reducing the influence of potentially
-unreliable measurements rather than immediately
-discarding them. The measurement is rejected if
-the NIS remains above the threshold after reaching
-the maximum permitted covariance inflation.
-
-The filter is implemented in C++ within a dedicated
-ROS~2 localization node (\texttt{/ins\_node}).
-CasADi is used to generate optimized C kernels of the
-nominal state propagation, error-state Jacobians,
-measurement models, and error injection. Automatic differentiation reduces the need for manual
-Jacobian derivation, while offline code generation
-avoids runtime symbolic evaluation and numerical
-differentiation.
+The complete mathematical formulation is provided in
+Appendix~A.
 
 \subsection{Delayed Fusion and Output Prediction}
 
@@ -225,18 +158,13 @@ Although \textit{rewinding and replaying} the filter can incorporate late measur
     \caption{Delayed-horizon ESKF and fast output predictor}
     \label{fig:ins_design}
 \end{figure}
-
 The ESKF operates at a delayed fusion horizon
-\begin{equation}
-    t_d = t_k - T_d,
-\end{equation}
-where $t_k$ is the timestamp of the latest IMU sample and
-$T_d = \SI{100}{\milli\second}$ is the configured fusion
-delay. Incoming measurements are buffered and processed
-in chronological order as the fusion horizon advances.
-Provided that their latency does not exceed $T_d$,
-measurements can therefore be fused at their corresponding
-timestamps without rewinding the filter.
+$t_d = t_k - T_d$, where $t_k$ is the latest IMU timestamp
+and $T_d = 100\,\mathrm{ms}$ is the configured fusion delay.
+Measurements are buffered and fused chronologically,
+allowing measurements arriving within this delay to be
+processed without rewinding the filter.
+
 
 To avoid introducing the fusion delay into the state
 feedback used for flight control, a separate output

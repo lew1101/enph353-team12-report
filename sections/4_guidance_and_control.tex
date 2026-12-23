@@ -1,18 +1,10 @@
 \section{Guidance and Control}
 
-The simulated drone is modelled as a fully actuated rigid
-body, allowing forces and torques to be commanded
-independently along all three body axes. This decouples
-translational and rotational control objectives, allowing
-the drone to navigate the environment while independently
-orienting its camera towards clueboards. The guidance and control system consists of a waypoint-based
-trajectory planner, an attitude reference model, and
-feedback controllers that track the resulting references
-using the state estimates provided by the ESKF.
+The simulated drone is modelled as a fully actuated rigid body, allowing independent control of translational and rotational motion. The guidance and control system comprises a waypoint-based trajectory planner, an attitude reference model, and feedback controllers using state estimates from the ESKF.
 
 \subsection{Waypoint-Based Trajectory Generation}
 
-The method chosen for trajectory generation was a bang-bang acceleration
+The method chosen for trajectory generation is a bang-bang acceleration
 planner\footnote{Acceleration-limited profiles were chosen over
 jerk-limited profiles to simplify analytical trajectory
 generation. Continuous acceleration and bounded jerk were
@@ -25,7 +17,7 @@ determined by the centripetal acceleration constraint:
     \min\left(v_{\max},\sqrt{a_{\max}r}\right).
 \end{equation}
 A backward pass propagates braking constraints from the
-terminal waypoint, followed by a forward pass enforcing
+terminal waypoint, followed by a forward pass to enforce
 acceleration constraints from the initial stationary
 state. The resulting boundary speeds are used to construct
 triangular or trapezoidal speed profiles along each
@@ -43,10 +35,7 @@ $\mathbf{p}_0(t)$:
     \frac{1}{T_b}\int_{t-T_b}^{t}
     \mathbf{p}_0(\tau)\,d\tau.
 \end{equation}
-The integral and its time derivatives are evaluated
-analytically, yielding kinematically consistent position,
-velocity, and acceleration references with continuous
-acceleration. A blending duration of $T_b=0.20\,\mathrm{s}$
+A blending duration of $T_b=0.20\,\mathrm{s}$
 was used to reduce abrupt changes in commanded force. The complete trajectory formulation is provided in
 Appendix~\ref{app:trajectory_planner}.
 
@@ -178,7 +167,7 @@ inverse dynamics with PD feedback compensation:
     + \boldsymbol{\omega}\times
       (\bm{J}\boldsymbol{\omega}),
 \end{equation}
-where $\bm{J}$ is the body-frame inertia tensor.
+where $\bm{J}$ is the body-frame inertia matrix.
 The latter two terms provide angular acceleration
 feedforward and gyroscopic compensation, respectively,
 reducing reliance on feedback to track maneuvers.

@@ -8,12 +8,11 @@ consists of four stages:
 
 \begin{enumerate}
     \item \textbf{Crest detection.}
-    Candidate regions are identified through red colour
-    segmentation in HSV space, and are cropped then upscaled for improved feature matching. Scale-Invariant Feature
-    Transform (SIFT) is then performed on the cropped image, and the features are matched against the reference Fizz Clue logo. RANSAC is then performed on the SIFT features to estimate an initial homography. 
+    Candidate regions are identified by masking for red using HSV, and are cropped then upscaled for improved feature matching. Scale-Invariant Feature
+    Transform (SIFT) is then performed on the cropped image, and the features are matched against the reference Fizz Clue logo.  
 
     \item \textbf{Initial rectification.}
-    The estimated homography is used to approximately
+    RANSAC is performed on the SIFT features to estimate an initial homography. The estimated homography is used to approximately
     rectify the board. Since feature correspondences
     are concentrated around the crest, residual
     geometric distortion usually still remains near the board boundaries.
@@ -75,8 +74,7 @@ to preserve word boundaries.
 
 The network architecture is summarized in
 Table~\ref{tab:crnn_architecture}. The model was trained using \verb|pytorch| and contains
-393,734 parameters and is exported to ONNX format for deployment,
-with a resulting model size of approximately 1.6\,MB.
+393,734 parameters and is exported to ONNX format for deployment.
 \begin{table}[h]
     \centering
         \centering
@@ -134,7 +132,8 @@ $144 \times 48$ pixel grayscale inputs to the CRNN.}
 The deployed CRNN came from a single 30-epoch training run
 with a batch size of 32. Each epoch is trained on \(3{,}200\) new
 synthetic training samples, for $96{,}000$
-samples over the full run. A separate fixed set of 512 synthetic
+samples over the full run. This was an effort to reduce sample memorization
+and improve generalization. A separate fixed set of 512 synthetic
 validation samples was used for validation. The network was optimized using AdamW with a constant
 learning rate of $10^{-3}$. Validation tracked CTC loss,
 exact string-match accuracy (with spaces), and scored string-match

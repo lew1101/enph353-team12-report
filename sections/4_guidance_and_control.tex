@@ -14,17 +14,65 @@ using the state estimates provided by the ESKF.
 
 \subsection{Waypoint-Based Trajectory Generation}
 
-The competition route is specified as an ordered sequence
-of three-dimensional waypoints. Intermediate waypoints are
-classified as \emph{fly-through} waypoints, while clueboard
-inspection locations are designated as \emph{stop-and-hold}
-waypoints with prescribed headings. Rather than stopping at every waypoint, the planner replaces
-sharp corners at fly-through waypoints with circular arcs
-tangent to the adjacent straight-line segments. The arc
-radius is determined by the turning angle, adjacent segment
-lengths, and waypoint acceptance radius. This produces a
-geometrically continuous path with continuous tangent
-directions at segment transitions.
+The method chosen for trajectory generation was a bang-bang acceleration
+planner\footnote{Acceleration-limited profiles were chosen over
+jerk-limited profiles to simplify analytical trajectory
+generation. Continuous acceleration and bounded jerk were
+achieved through moving-average smoothing.}. We start by parameterizing the geometric path in time subject to
+speed and acceleration constraints. Circular segments
+are traversed at constant speed, with an upper bound
+determined by the centripetal acceleration constraint:
+\begin{equation}
+    v_{\mathrm{arc}} \leq
+    \min\left(v_{\max},\sqrt{a_{\max}r}\right).
+\end{equation}
+A backward pass propagates braking constraints from the
+terminal waypoint, followed by a forward pass enforcing
+acceleration constraints from the initial stationary
+state. The resulting boundary speeds are used to construct
+triangular or trapezoidal speed profiles along each
+straight segment. This enables the planner to anticipate
+upcoming turns and inspection stops while maintaining
+high traversal speeds.
+
+To eliminate acceleration discontinuities arising from
+the bang-bang acceleration profile and transitions
+between straight and circular segments, a moving-average
+filter is applied to the nominal position trajectory
+$\mathbf{p}_0(t)$:
+\begin{equation}
+    \mathbf{p}_r(t) =
+    \frac{1}{T_b}\int_{t-T_b}^{t}
+    \mathbf{p}_0(\tau)\,d\tau.
+\end{equation}
+The integral and its time derivatives are evaluated
+analytically, yielding kinematically consistent position,
+velocity, and acceleration references with continuous
+acceleration. A blending duration of $T_b=0.20\,\mathrm{s}$
+was used to reduce abrupt changes in commanded force.
+
+The complete trajectory formulation is provided in
+Appendix~\ref{app:trajectory_planner}.
+
+
+\begin{figure}[h]
+    \centering
+    \begin{subfigure}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[page=1,width=\linewidth]{figures/trajectory_planner.pdf}
+        \caption{Circular arc construction at a fly-through waypoint.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[page=2,width=\linewidth]{figures/trajectory_planner.pdf}
+        \caption{Illustrative speed profile showing deceleration before a circular turn and acceleration afterwards.}
+    \end{subfigure}
+    \caption{Geometric path construction and constrained
+time parameterization at a fly-through waypoint.}
+    \label{fig:reference_models}
+\end{figure}
+
 
 \subsection{Attitude reference model.}
 To avoid abrupt attitude commands, a critically damped second-order reference model 
@@ -46,24 +94,102 @@ increments are limited to enforce the desired rate bound.
 
 
 
+
 \subsection{Position and Attitude Tracking}
 
 \paragraph{Position tracking.}
+
+The translational controller combines a PID controller (50Hz) with
+acceleration feedforward from the trajectory planner,
+as illustrated in Fig.~\ref{fig:pos_tracking}. The PID controller has integral windup
+to prevent excess overshoot.
+
 \begin{figure}[h]
     \centering
     \includegraphics[page=1, width=0.8\linewidth]{figures/reference_models.pdf}
     \caption{Translational control with PID feedback and
 acceleration feedforward.}
+\label{fig:pos_tracking}
 \end{figure}
 
+
+The commanded acceleration in the world frame is
+\begin{equation}
+    \mathbf{a}_{\mathrm{cmd}} =
+    \mathbf{a}_r
+    + \mathbf{K}_p\mathbf{e}_p
+    + \mathbf{K}_d\mathbf{e}_v
+    + \mathbf{K}_i\int\mathbf{e}_p\,dt,
+\end{equation}
+where $\mathbf{e}_p=\mathbf{p}_r-\mathbf{p}$ is the position error and
+$\mathbf{e}_v=\mathbf{v}_r-\mathbf{v}$ is the velocity error.
+The translational dynamics are subsequently inverted
+to obtain the commanded body-frame force:
+\begin{equation}
+    \mathbf{F}_{\mathrm{cmd}} =
+    m\mathbf{R}^\top(\mathbf{q})
+    (\mathbf{a}_{\mathrm{cmd}}-\mathbf{g}).
+\end{equation}
+This formulation compensates for gravity and vehicle
+orientation, allowing the translational dynamics to
+be controlled independently of attitude.
+
 \paragraph{Attitude tracking.}
+
+The rotational controller we employed is built upon~\cite{Fresk2013}. It is a PD controller (50Hz)
+with model-based torque feedforward, as illustrated in
+Fig.~\ref{fig:att_tracking}.
 
 \begin{figure}[h]
     \centering
     \includegraphics[page=2, width=0.8\linewidth]{figures/reference_models.pdf}
     \caption{Attitude control with geometric PD feedback and
 model-based torque feedforward.}
+\label{fig:att_tracking}
 \end{figure}
+
+Define the quaternion error as:
+\begin{equation}
+    \delta\bm{q} = \operatorname{canonize}\left(\bm{q}^{-1}\otimes\bm{q}_r\right)
+\end{equation}
+where $\operatorname{canonize}(\cdot)$ selects the quaternion
+representation with a nonnegative scalar component, ensuring
+that the shortest rotation is used. 
+Then attitude error is
+expressed as a rotation vector in the current body frame:
+\begin{equation}
+    \bm{e}_q =
+    \operatorname{Log}_q
+    (\delta \bm{q}).
+\end{equation}
+Defining the relative rotation matrix
+$\bm{R}_e=\bm{R}(\delta \bm{q})$,
+the angular velocity error and reference angular
+acceleration in the current body frame are
+\begin{equation}
+    \bm{e}_\omega =
+    \bm{R}_e\boldsymbol{\omega}_r
+    - \boldsymbol{\omega},\qquad
+    \boldsymbol{\alpha}_{r,b} =
+    \bm{R}_e\boldsymbol{\alpha}_r
+    - \boldsymbol{\omega}\times
+      (\bm{R}_e\boldsymbol{\omega}_r).
+\end{equation}
+The commanded torque is obtained from the rotational
+inverse dynamics with PD feedback compensation:
+\begin{equation}
+    \boldsymbol{\tau}_{\mathrm{cmd}} =
+    \bm{K}_{p,q}\bm{e}_q
+    + \bm{K}_{d,q}\bm{e}_\omega
+    + \bm{J}\boldsymbol{\alpha}_{r,b}
+    + \boldsymbol{\omega}\times
+      (\bm{J}\boldsymbol{\omega}),
+\end{equation}
+where $\bm{J}$ is the body-frame inertia tensor.
+The latter two terms provide angular acceleration
+feedforward and gyroscopic compensation, respectively,
+reducing reliance on feedback to track maneuvers.
+
 
 
 

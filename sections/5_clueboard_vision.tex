@@ -2,10 +2,87 @@
 
 \subsection{Board Detection and Rectification}
 
-\subsection{CRNN Training and Inference}
+The clueboard detection and rectification pipeline is implemented using \verb|OpenCV|,
+illustrated in Fig.~\ref{fig:clueboard_rect},
+consists of four stages:
 
-\begin{table}[htbp]
+\begin{enumerate}
+    \item \textbf{Crest detection.}
+    Candidate regions are identified through red colour
+    segmentation in HSV space, and are cropped then upscaled for improved feature matching. Scale-Invariant Feature
+    Transform (SIFT) is then performed on the cropped image, and the features are matched against the reference Fizz Clue logo. RANSAC is then performed on the SIFT features to estimate an initial homography. 
+
+    \item \textbf{Initial rectification.}
+    The estimated homography is used to approximately
+    rectify the board. Since feature correspondences
+    are concentrated around the crest, residual
+    geometric distortion remains near the board boundaries.
+
+    \item \textbf{Border and corner detection.}
+    Directional Sobel gradients are computed in search
+    regions surrounding the expected borders. Each border
+    is then independently detected using the probabilistic
+    Hough transform and refined by least-squares fitting
+    to local gradient peaks. The four corners are obtained
+    from the intersections of adjacent borders.
+
+    \item \textbf{Final rectification.}
+    The detected corners are mapped back to the original
+    image to compute a refined homography. The rectified text regions are cropped at predefined
+    coordinates, converted to grayscale, and resized
+    to the input dimensions ($144 \times 48$) of the recognition network. It is then passed to the CRNN for text recognition.
+\end{enumerate}
+
+\begin{figure}[h]
     \centering
+    \includegraphics[width=0.9\linewidth]{figures/clueboard_rectification.pdf}
+    \caption{Clueboard detection and rectification pipeline
+using a front-facing camera image from Gazebo.
+(a)~Colour-based crest localization
+(b)~SIFT--RANSAC crest matching
+(c)~Initial rectification and Sobel responses
+(d)~Hough line detection and border refinement
+(e)~Final perspective rectification
+(f)~Grayscale text extraction.}
+\label{fig:clueboard_rect}
+\end{figure}
+
+\subsection{Text Recognition}
+
+Text recognition is performed using a convolutional recurrent
+neural network (CRNN). Unlike character-by-character recognition,
+this architecture accommodates variable-length text without requiring
+explicit character segmentation.
+
+The convolutional layers extract visual features from the rectified
+text image while progressively reducing its spatial dimensions.
+The resulting feature map is interpreted as a sequence along its
+horizontal axis and passed through a bidirectional long short-term
+memory (BiLSTM) network. This allows character predictions to incorporate
+spatial context from spatial regions around a region. This is particularly useful for: (a) ambiguous characters; (b) variable character widths due to bad transforms; (c) degraded images, and; (d) for distinguishing spaces from gaps between characters.
+
+The network produces a sequence of character probability
+distributions along the horizontal axis of the input image.
+Connectionist Temporal Classification (CTC) loss enables
+training using complete text transcriptions without requiring
+the location of individual characters to be annotated.
+An additional blank class allows multiple prediction steps
+to correspond to a single character or to regions between
+characters. The predicted sequence is decoded into a
+variable-length transcription by collapsing consecutive
+repeated labels and removing blank tokens. The space character is represented as a distinct output class
+to preserve word boundaries.
+
+The network architecture is summarized in
+Table~\ref{tab:crnn_architecture}. model was trained using \verb|pytorch| and contains
+393,734 parameters and is exported to ONNX format for deployment,
+with a resulting model size of approximately 1.6\,MB.
+\begin{table}[h]
+    \centering
+        \centering
+    \small
+    \setlength{\tabcolsep}{6pt}
+    % \renewcommand{\arraystretch}{0.9}
     \begin{tabular}{lllr}
         \toprule
         Layer & Configuration & Output Shape & Parameters \\
@@ -25,6 +102,52 @@
         \multicolumn{3}{l}{ONNX model size (FP32)} & 1.6 MB \\
         \bottomrule
     \end{tabular}
-    \caption{CRNN architecture.}
+    \caption{Architecture of the text recognition CRNN.}
     \label{tab:crnn_architecture}
 \end{table}
+
+\subsection{Dataset Generation and Training}
+
+A synthetic dataset generation pipeline was developed to train the
+neural network without requiring manually annotated images.
+The generator reproduces the typography, colour and layout of the
+competition clueboards while rendering randomized character sequences
+with varying word lengths and spacing. The corresponding ground-truth
+transcriptions are obtained directly from the generated text.
+
+To reduce the domain gap between synthetic training images and
+images obtained from the simulated environment, appearance
+augmentations are applied to reproduce variations in image quality
+and illumination, such as blurring, perspective warp, photometric variation, and geometric jitter, as seen in~\cref{fig:dataset}.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figures/crnn_dataset.pdf}
+    \caption{Synthetic dataset generation and augmentation.
+Top: an original clueboard and representative camera degradation,
+photometric variation, and geometric jitter.
+Bottom: examples of fully augmented and preprocessed
+$144 \times 48$ pixel grayscale inputs to the CRNN.}
+    \label{fig:dataset}
+\end{figure}
+
+
+
+The deployed CRNN came from a single 30-epoch training run
+with a batch size of 32. Each epoch is trained on \(3{,}200\) new
+synthetic training samples, for \(96{,}000\)
+samples over the full run. A separate fixed set of 512 synthetic
+validation samples was used for validation. The network was optimized using AdamW with a constant
+learning rate of \(10^{-3}\). Validation tracked CTC loss,
+exact string-match accuracy (with spaces), and scored string-match
+accuracy (without spaces). The checkpoint with the
+highest scored match was selected. The selected checkpoint came
+from epoch 24, after \(76{,}800\) training samples, and
+achieved \(99.41\%\) on both match metrics, as seen on~\cref{fig:training_graphs}.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figures/crnn_training.pdf}
+    \caption{ClueCRNN learning curves over 30 epochs. (a) Mean training and validation CTC loss. (b) Validation exact sequence accuracy, where a prediction is correct only if the entire decoded string matches the reference, including spaces.}
+    \label{fig:training_graphs}
+\end{figure}

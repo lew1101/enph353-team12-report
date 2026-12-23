@@ -11,6 +11,7 @@
 \usepackage{graphicx}
 \usepackage{tikz}
 
+\usepackage{subcaption}
 \usepackage{mathtools}
 \usepackage{derivative}
 \usepackage{booktabs}
@@ -80,14 +81,15 @@
 % -------------------------------------------------------------------
 % Contents, list of figures, list of tables
 \newpage
+\pagestyle{empty}
 \tableofcontents
-\thispagestyle{empty}
 \clearpage
 
 %\listoffigures
 %\listoftables
 
 \newpage
+\pagestyle{plain}
 \pagenumbering{arabic}
 \restoregeometry
 

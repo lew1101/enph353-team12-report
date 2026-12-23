@@ -1,5 +1,186 @@
-\section{Trajectory Planning and Controller Parameters}
+\section{Trajectory Planner Formulation} \label{app:trajectory_planner}
 
-\subsection{Bang-Bang Speed Profile}
+\subsection{Geometric path construction}
+The competition route is specified as an ordered sequence
+of three-dimensional waypoints, classified as either
+\emph{fly-through} or \emph{stop-and-hold} waypoints.
+The latter correspond to clueboard inspection locations
+with prescribed headings.
 
-\subsection{Controller Gains and Limits}
+To enable continuous motion through intermediate waypoints,
+sharp corners are replaced with circular arcs tangent to
+the adjacent straight-line segments, as illustrated in
+Fig.~\ref{fig:reference_models}(a). For a turning angle $\theta$, the trim distance $d$ and
+arc radius $r$ are related by
+\begin{equation}
+    r = \frac{d}{\tan(\theta/2)}.
+\end{equation}
+The minimum distance between the circular arc and the
+original waypoint is
+\begin{equation}
+    \Delta = r\left(\sec(\theta/2)-1\right)
+    = d\tan(\theta/4).
+\end{equation}
+Requiring $\Delta \leq (1-\eta)\rho$ and limiting the
+fraction of each adjacent segment occupied by the fillet,
+the trim distance is selected as
+\begin{equation}
+    d = \min\left(
+        \lambda L_{\mathrm{in}},
+        \lambda L_{\mathrm{out}},
+        \frac{(1-\eta)\rho}{\tan(\theta/4)}
+    \right),
+\end{equation}
+where $L_{\mathrm{in}}$ and $L_{\mathrm{out}}$ are the
+adjacent segment lengths, $\rho$ is the waypoint
+acceptance radius, and $\lambda$ and $\eta$ are trimming
+and clearance parameters, respectively.
+We used the values $\lambda=0.45$ and $\eta=0.20$ to
+prevent overlapping fillets and reserve a margin within
+the acceptance region. This construction produces a piecewise linear and circular
+path with continuous tangent directions at blended corners,
+while limiting the deviation from the original waypoints.
+
+
+\subsection{Constrained time parameterization}
+The geometric path is parameterized in time subject to
+speed and acceleration constraints. To account for the
+force required to counteract gravity, the effective
+acceleration limit is selected as:
+\begin{equation}
+    a_{\max} = \min\left(
+        a_{\mathrm{lim}},
+        \frac{F_{\mathrm{plan}}}{m}-g
+    \right),
+\end{equation}
+where $a_{\mathrm{lim}}$ is the configured acceleration
+limit and $F_{\mathrm{plan}}$ is the force budget used
+for trajectory planning. Circular segments are traversed at constant speed,
+bounded by the centripetal acceleration constraint:
+\begin{equation}
+    v_{\mathrm{arc}} \leq
+    \min\left(v_{\max},\sqrt{a_{\max}r}\right).
+\end{equation}
+Feasible speeds at segment boundaries are determined
+using a backward and forward pass. Let $v_i$ denote the
+speed at the beginning of segment $i$, with the initial
+boundary speeds set to their respective speed limits,
+except at the initial and terminal boundaries where
+the speeds are set to zero.
+
+For our implementation, we chose the maximum permissible change in squared speed across
+each segment is:
+\begin{equation}
+    \Delta_i =
+    \begin{cases}
+        2a_{\max}L_i, & \text{straight segment},\\
+        0, & \text{circular segment},
+    \end{cases}
+\end{equation}
+where $L_i$ is the segment length. Choosing the tangential acceleration to be zero along curved portions of the path allows for simpler speed scheduling and simpler constraints. 
+
+The backward pass propagates braking constraints from
+the terminal stop:
+\begin{equation}
+    v_i \leftarrow
+    \min\left(v_i,\sqrt{v_{i+1}^2+\Delta_i}\right).
+\end{equation}
+The forward pass subsequently propagates acceleration
+constraints from the initial stationary state:
+\begin{equation}
+    v_{i+1} \leftarrow
+    \min\left(v_{i+1},\sqrt{v_i^2+\Delta_i}\right).
+\end{equation}
+
+Given the entry and exit speeds of each straight segment,
+the planner constructs a triangular or trapezoidal speed
+profile using bounded bang-bang acceleration. The peak
+speed is given by:
+\begin{equation}
+    v_{\mathrm{peak}} =
+    \min\left(
+        v_{\max},
+        \sqrt{a_{\max}L_i +
+        \frac{v_i^2+v_{i+1}^2}{2}}
+    \right).
+\end{equation}
+The acceleration and braking durations are:
+\begin{equation}
+    t_{\mathrm{acc}} =
+    \frac{v_{\mathrm{peak}}-v_i}{a_{\max}},\qquad t_{\mathrm{dec}} =
+    \frac{v_{\mathrm{peak}}-v_{i+1}}{a_{\max}}
+\end{equation}
+and the remaining segment length is traversed at constant speed for a duration:
+\begin{equation}
+    t_{\mathrm{cruise}} =
+    \frac{L_i
+    -\frac{1}{2}(v_i+v_{\mathrm{peak}})t_{\mathrm{acc}}
+    -\frac{1}{2}(v_{i+1}+v_{\mathrm{peak}})t_{\mathrm{dec}}}
+    {v_{\mathrm{peak}}}.
+\end{equation}
+A circular segment consists of a single constant-speed
+phase of duration $L_i/v_i$. Within each phase, the distance along the path and
+the corresponding speed are given by:
+\begin{equation}
+    s(t) = s_0 + v_0t + \frac{1}{2}at^2,\qquad v(t) = v_0 + at,
+\end{equation}
+where $s_0$ and $v_0$ are the initial distance and speed
+of the phase, and $a\in\{-a_{\max},0,a_{\max}\}$ is the
+tangential acceleration. This enables the vehicle to maximize its nominal traversal
+speed along the prescribed path while maintaining
+sufficient braking distance for upcoming turns and
+inspection stops.
+
+\subsection{Trajectory smoothing}
+Although the resulting trajectory is continuous in
+position and velocity, its acceleration is discontinuous
+at phase transitions. To avoid abrupt changes in
+feedforward force, a moving-average filter is applied
+to the nominal trajectory $\mathbf{p}_0(t)$:
+\begin{equation}
+    \mathbf{p}_r(t) =
+    \frac{1}{T_b}
+    \int_{t-T_b}^{t}\mathbf{p}_0(\tau)\,d\tau.
+\end{equation}
+Differentiating this expression yields:
+\begin{equation}
+    \mathbf{v}_r(t) =
+    \frac{\mathbf{p}_0(t)-\mathbf{p}_0(t-T_b)}{T_b},\qquad \mathbf{a}_r(t) =
+    \frac{\mathbf{v}_0(t)-\mathbf{v}_0(t-T_b)}{T_b}.
+\end{equation}
+
+To evaluate the position reference analytically, the
+integration interval is partitioned at phase boundaries.
+For an interval of duration $h$ centred at time $t_m$
+within a single straight-segment phase, the closed-form solution for the mean
+position is:
+\begin{equation}
+    \bar{\mathbf{p}} =
+    \mathbf{p}_0(t_m)
+    + \frac{h^2}{24}\mathbf{a}_0(t_m).
+\end{equation}
+For a constant-speed circular phase with angular speed
+$\Omega=v/r$, the corresponding mean position is
+\begin{equation}
+    \bar{\mathbf{p}} =
+    \mathbf{p}_0(t_m)
+    + \frac{1-\operatorname{sinc}(\Omega h/2)}
+           {\Omega^2}
+      \mathbf{a}_0(t_m),
+\end{equation}
+The filtered position is obtained by summing the
+contributions from all intervals within the averaging
+window:
+\begin{equation}
+    \mathbf{p}_r(t) =
+    \frac{1}{T_b}\sum_j h_j\bar{\mathbf{p}}_j.
+\end{equation}
+Outside the nominal trajectory duration, the position
+is held constant at the corresponding endpoint, with
+zero velocity and acceleration. The smoothed trajectory
+therefore reaches the terminal waypoint after an
+additional blending duration $T_b$. The moving average is evaluated analytically over the
+piecewise straight and circular trajectory segments,
+producing continuous acceleration references while
+preserving kinematic consistency. These references are
+subsequently supplied to the translational controller.

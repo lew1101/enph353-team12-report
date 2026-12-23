@@ -5,9 +5,7 @@ body, allowing forces and torques to be commanded
 independently along all three body axes. This decouples
 translational and rotational control objectives, allowing
 the drone to navigate the environment while independently
-orienting its camera towards clueboards.
-
-The guidance and control system consists of a waypoint-based
+orienting its camera towards clueboards. The guidance and control system consists of a waypoint-based
 trajectory planner, an attitude reference model, and
 feedback controllers that track the resulting references
 using the state estimates provided by the ESKF.
@@ -49,21 +47,19 @@ The integral and its time derivatives are evaluated
 analytically, yielding kinematically consistent position,
 velocity, and acceleration references with continuous
 acceleration. A blending duration of $T_b=0.20\,\mathrm{s}$
-was used to reduce abrupt changes in commanded force.
-
-The complete trajectory formulation is provided in
+was used to reduce abrupt changes in commanded force. The complete trajectory formulation is provided in
 Appendix~\ref{app:trajectory_planner}.
 
 
 \begin{figure}[h]
     \centering
-    \begin{subfigure}[t]{0.48\linewidth}
+    \begin{subfigure}[t]{0.4\linewidth}
         \centering
         \includegraphics[page=1,width=\linewidth]{figures/trajectory_planner.pdf}
         \caption{Circular arc construction at a fly-through waypoint.}
     \end{subfigure}
     \hfill
-    \begin{subfigure}[t]{0.48\linewidth}
+    \begin{subfigure}[t]{0.4\linewidth}
         \centering
         \includegraphics[page=2,width=\linewidth]{figures/trajectory_planner.pdf}
         \caption{Illustrative speed profile showing deceleration before a circular turn and acceleration afterwards.}
@@ -101,7 +97,7 @@ increments are limited to enforce the desired rate bound.
 
 The translational controller combines a PID controller (50Hz) with
 acceleration feedforward from the trajectory planner,
-as illustrated in Fig.~\ref{fig:pos_tracking}. The PID controller has integral windup
+as illustrated in Fig.~\ref{fig:pos_tracking}. The PID controller has integral anti-windup
 to prevent excess overshoot.
 
 \begin{figure}[h]
@@ -111,8 +107,6 @@ to prevent excess overshoot.
 acceleration feedforward.}
 \label{fig:pos_tracking}
 \end{figure}
-
-
 The commanded acceleration in the world frame is
 \begin{equation}
     \mathbf{a}_{\mathrm{cmd}} =
@@ -147,7 +141,6 @@ Fig.~\ref{fig:att_tracking}.
 model-based torque feedforward.}
 \label{fig:att_tracking}
 \end{figure}
-
 Define the quaternion error as:
 \begin{equation}
     \delta\bm{q} = \operatorname{canonize}\left(\bm{q}^{-1}\otimes\bm{q}_r\right)

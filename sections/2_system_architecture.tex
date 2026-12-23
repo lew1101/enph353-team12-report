@@ -15,7 +15,7 @@ The system consists of two main pipelines: vehicle state estimation, and clueboa
 
 In the state estimation pipeline, images from the downward-facing camera are processed to obtain normalized optical flow measurements. These measurements are combined with onboard inertial and altitude ranging sensors, are supplied to an error-state Kalman Filter (ESKF). The filter fuses these measurements to estimate the drone's position, velocity, orientation, and height from the terrain. This provides feedback to the flight controller, which uses the estimated vehicle state to generate the force and torque commands required to track the desired trajectory. 
 
-In the clueboard recognition pipeline, the board rectifier node continuously receives images from the forward-facing camera. Upon request from the mission manager, the node detects, crops, and perspective-corrects the clueboard in the latest image. The recitified image is subsequently forwarded to the optical character recognition (OCR) node, where a convolutional recurrent neural network (CRNN) extracts the clue text. The extracted text is then returned to the mission manager for score submission.
+In the clueboard recognition pipeline, the board rectifier node continuously receives images from the forward-facing camera. Upon request from the mission manager, the node detects, crops, and perspective-corrects the clueboard in the latest image. The rectified image is subsequently forwarded to the optical character recognition (OCR) node, where a convolutional recurrent neural network (CRNN) extracts the clue text. The extracted text is then returned to the mission manager for score submission.
 
 
 \subsection{Autonomous Mission Sequencing}

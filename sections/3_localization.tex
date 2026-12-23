@@ -221,7 +221,7 @@ Although \textit{rewinding and replaying} the filter can incorporate late measur
 
 \begin{figure}[h]
     \centering
-    \includegraphics[width=0.9\linewidth]{figures/ins_design.pdf}
+    \includegraphics[width=0.85\linewidth]{figures/ins_design.pdf}
     \caption{Delayed-horizon ESKF and fast output predictor}
     \label{fig:ins_design}
 \end{figure}
@@ -238,14 +238,16 @@ Provided that their latency does not exceed $T_d$,
 measurements can therefore be fused at their corresponding
 timestamps without rewinding the filter.
 
-To avoid introducing this delay into the state feedback
-used for flight control, a separate output predictor propagates the kinematic
-state at the full IMU rate to provide a low-latency
-estimate for flight control. At each delayed ESKF
-update, the corrected kinematic state is propagated
-through the buffered IMU measurements to obtain a
-reference estimate at the present time. The output state is then corrected towards this
-reference through first-order exponential feedback:
+To avoid introducing the fusion delay into the state
+feedback used for flight control, a separate output
+predictor propagates the kinematic state at the full
+IMU rate. The delayed ESKF estimate is compared with
+the corresponding historical state of the output
+predictor to determine the estimation discrepancy.
+This discrepancy is fed back into the output predictor
+through first-order correction dynamics, allowing the
+output estimate to track the ESKF solution while
+maintaining low-latency and smooth state feedback:
 \begin{equation}
 \begin{aligned}
     \mathbf{p}_o &\leftarrow

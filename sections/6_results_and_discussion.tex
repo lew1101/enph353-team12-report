@@ -22,10 +22,10 @@ Appendix~\ref{app:eskf_validation}.
 
 The guidance and control system was evaluated in terms of
 trajectory-tracking accuracy and flight efficiency.
-The rounded waypoint transitions and jerk-limited trajectory
+The rounded waypoint transitions and acceleration-limited trajectory
 generation enable continuous motion through intermediate
 waypoints while providing stationary inspection periods
-at clueboard locations.Figure~\ref{fig:trajectory_tracking} compares the reference
+at clueboard locations. Figure~\ref{fig:trajectory_tracking} compares the reference
 and actual trajectories over a representative flight.
 The 3D position tracking error has an RMSE of \SI{0.159}{\m},
 with a maximum deviation of \SI{0.4761}{\m}.
@@ -33,10 +33,7 @@ with a maximum deviation of \SI{0.4761}{\m}.
 \begin{figure}[h]
     \centering
     \includegraphics[width=\linewidth]{figures/trajectory_tracking.pdf}
-    \caption{Horizontal trajectory estimated by the ESKF
-compared with Gazebo ground truth over a representative
-flight. Circles and crosses indicate the initial and
-final positions, respectively.}
+    \caption{Comparison of the planned trajectory and Gazebo ground truth over a representative flight: (a) horizontal trajectory, (b) altitude profile, and (c) three-dimensional position tracking error.}
 \label{fig:trajectory_tracking}
 \end{figure}
 

@@ -312,11 +312,21 @@ where $\bm{G}_r = \operatorname{diag}\left(\bm{I}_6, \bm{J}_r(\delta \hat{\theta
 The estimated error state is subsequently reset to zero.
 
 % \newpage
-\subsection{Supplementary Localization Results}
+\subsection{Supplementary Localization Results} \label{app:eskf_validation}
 
 \begin{figure}[h]
     \centering
-    \includegraphics[width=0.9\linewidth]{figures/height.pdf}
+    \includegraphics[width=\linewidth]{figures/trajectory.pdf}
+    \caption{Horizontal trajectory estimated by the ESKF
+compared with Gazebo ground truth over a representative
+flight. Circles and crosses indicate the initial and
+final positions, respectively.}
+\label{fig:trajectory}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=\linewidth]{figures/height.pdf}
     \caption{Estimated vertical position and corresponding
 estimation error relative to Gazebo ground truth over
 the flight trajectory shown in \cref{fig:trajectory}.}
@@ -324,7 +334,7 @@ the flight trajectory shown in \cref{fig:trajectory}.}
 
 \begin{figure}[h]
     \centering
-    \includegraphics[width=0.9\linewidth]{figures/errors.pdf}
+    \includegraphics[width=\linewidth]{figures/errors.pdf}
     \caption{Position, linear velocity, and attitude
 estimation errors relative to aligned Gazebo ground truth. Attitude errors are expressed
 in the body frame.}

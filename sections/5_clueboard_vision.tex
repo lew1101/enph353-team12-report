@@ -131,23 +131,21 @@ $144 \times 48$ pixel grayscale inputs to the CRNN.}
     \label{fig:dataset}
 \end{figure}
 
-
-
 The deployed CRNN came from a single 30-epoch training run
 with a batch size of 32. Each epoch is trained on \(3{,}200\) new
-synthetic training samples, for \(96{,}000\)
+synthetic training samples, for $96{,}000$
 samples over the full run. A separate fixed set of 512 synthetic
 validation samples was used for validation. The network was optimized using AdamW with a constant
-learning rate of \(10^{-3}\). Validation tracked CTC loss,
+learning rate of $10^{-3}$. Validation tracked CTC loss,
 exact string-match accuracy (with spaces), and scored string-match
 accuracy (without spaces). The checkpoint with the
 highest scored match was selected. The selected checkpoint came
-from epoch 24, after \(76{,}800\) training samples, and
-achieved \(99.41\%\) on both match metrics, as seen on~\cref{fig:training_graphs}.
+from epoch 24, after $76{,}800$ training samples, and
+achieved $99.41\%$ on both match metrics, as seen on~\cref{fig:training_graphs}.
 
 \begin{figure}[h]
     \centering
-    \includegraphics[width=0.9\linewidth]{figures/crnn_training.pdf}
+    \includegraphics[width=0.85\linewidth]{figures/crnn_training.pdf}
     \caption{ClueCRNN learning curves over 30 epochs. (a) Mean training and validation CTC loss. (b) Validation exact sequence accuracy, where a prediction is correct only if the entire decoded string matches the reference, including spaces.}
     \label{fig:training_graphs}
 \end{figure}

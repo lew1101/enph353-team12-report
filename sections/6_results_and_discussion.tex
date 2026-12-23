@@ -2,18 +2,64 @@
 
 \subsection{State Estimation Performance}
 
+The ESKF was evaluated against Gazebo ground truth using
+the true fly-through of the route used for the competition. As shown in Fig.~\ref{fig:trajectory}, the estimated horizontal
+trajectory closely follows ground truth throughout the flight.
+The position and velocity estimation errors have RMSEs of
+\SI{0.105}{\m} and \SI{0.0127}{\m\per\s}, respectively, with maximum errors
+of \SI{0.220}{\m} and \SI{0.0436}{\m\per\s}.
+
+The absence of absolute position measurements
+results in gradual positional drift, as the optical flow residual velocity
+estimation errors accumulate over time, but the accuracy achieved by our localization system
+is more than sufficient to traverse through the competition route consistently.  
+Vertical position is more strongly constrained by LiDAR range measurements,
+resulting in considerably smaller estimation errors. The corresponding position, velocity and attitude error
+time histories are provided in
+Appendix~\ref{app:eskf_validation}.
+
+\subsection{Guidance and Control Performance}
+
+The guidance and control system was evaluated in terms of
+trajectory-tracking accuracy and flight efficiency.
+The rounded waypoint transitions and jerk-limited trajectory
+generation enable continuous motion through intermediate
+waypoints while providing stationary inspection periods
+at clueboard locations.Figure~\ref{fig:trajectory_tracking} compares the reference
+and actual trajectories over a representative flight.
+The 3D position tracking error has an RMSE of \SI{0.159}{\m},
+with a maximum deviation of \SI{0.4761}{\m}.
+
 \begin{figure}[h]
     \centering
-    \includegraphics[width=0.8\linewidth]{figures/trajectory.pdf}
+    \includegraphics[width=\linewidth]{figures/trajectory_tracking.pdf}
     \caption{Horizontal trajectory estimated by the ESKF
 compared with Gazebo ground truth over a representative
 flight. Circles and crosses indicate the initial and
 final positions, respectively.}
-\label{fig:trajectory}
+\label{fig:trajectory_tracking}
 \end{figure}
 
-\subsection{Guidance and Control Performance}
-
-\subsection{Clueboard Recognition Performance}
 
 \subsection{Competition Performance and Limitations}
+Our drone achieved a competition score of
+57 points in 62\,s, tying for the highest posted score.
+
+Although the competition rules permitted the use of multiple
+vehicles, our approach employed a single autonomous drone.
+Deploying two vehicles to inspect different regions of the
+environment in parallel would have greatly reduced the mission
+completion time. Despite this performance, there are still several notable technical limitations that remain.
+
+\begin{enumerate}
+    \item Horizontal localization relies on relative motion measurements
+and is therefore susceptible to accumulated drift.
+    \item Navigation follows a predefined waypoint sequence
+rather than dynamically planning through an unknown environment. While it worked well for the competition, it is not necessarily the best solution in real life.
+    \item The fully actuated vehicle model also abstracts the actuator
+dynamics and control allocation constraints of a physical
+multirotor. Extending the system to real-world operation
+would require addressing these constraints and validating
+the perception and state estimation pipelines under more
+realistic sensing conditions.
+\end{enumerate}
